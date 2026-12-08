@@ -67,12 +67,12 @@ import java.io.File
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose) { Icon(Icons.Rounded.Close, "Close") }
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClose) { Icon(Icons.Rounded.ArrowBack, "Back") }
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                     actions()
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) { content() }
             }
         }
     }
@@ -161,7 +161,7 @@ private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(
     FullDialog(file.name, onClose) {
         if (mp == null) Text("Can't play this file.", Modifier.padding(24.dp))
         else Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.MusicNote, null, Modifier.size(96.dp), MaterialTheme.colorScheme.primary)
+            Box(Modifier.size(220.dp).clip(RoundedCornerShape(36.dp)).background(heroBrush()), Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, Modifier.size(96.dp), Color.White) }
             Text(file.nameWithoutExtension, Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, textAlign = TextAlign.Center)
             Slider(pos.toFloat(), { pos = it.toInt(); mp.seekTo(it.toInt()) }, valueRange = 0f..mp.duration.toFloat().coerceAtLeast(1f))
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(clock(pos)); Text(clock(mp.duration)) }
@@ -220,8 +220,8 @@ private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(
             val l = entries
             if (l == null) Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
             else if (!isZip) Text("Preview isn't available for this archive type, but it can be extracted.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else LazyColumn { items(l) { e -> ListItem(headlineContent = { Text(e.first, maxLines = 1) }, supportingContent = { Text(if (e.third) "Folder" else size(e.second)) },
-                leadingContent = { Icon(if (e.third) Icons.Rounded.Folder else Icons.Rounded.Description, null) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent)) } }
+            else LazyColumn { items(l) { e -> VRow(headlineContent = { Text(e.first, maxLines = 1) }, supportingContent = { Text(if (e.third) "Folder" else size(e.second)) },
+                leadingContent = { Icon(if (e.third) Icons.Rounded.Folder else Icons.Rounded.Description, null) }) } }
         }
     }
 }

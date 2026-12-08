@@ -121,10 +121,11 @@ fun mediaOf(f: File): Media {
 
 @Composable fun FileGlyph(f: File, dir: Boolean, sizeDp: Int) {
     val k = if (dir) -1 else FType.kind(f)
-    Box(Modifier.size(sizeDp.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
+    val tint = when (k) { -1 -> Gold; 2 -> Rose; 3 -> Indigo; 4 -> Color(0xFF9C6BFF); 5 -> Color(0xFF4CAF50); else -> MaterialTheme.colorScheme.primary }
+    Box(Modifier.size(sizeDp.dp).clip(RoundedCornerShape((sizeDp * 0.3f).dp)).background(tint.copy(alpha = .16f)), Alignment.Center) {
         if (k == 0 || k == 1) AsyncImage(f, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Icon(when (k) { -1 -> Icons.Rounded.Folder; 2 -> Icons.Rounded.MusicNote; 3 -> Icons.Rounded.Description; 4 -> Icons.Rounded.FolderZip; 5 -> Icons.Rounded.Android; else -> Icons.Rounded.InsertDriveFile },
-            null, Modifier.size((sizeDp * 0.55f).dp), if (dir) Gold else MaterialTheme.colorScheme.primary)
+            null, Modifier.size((sizeDp * 0.52f).dp), tint)
     }
 }
 
@@ -167,7 +168,7 @@ fun mediaOf(f: File): Media {
 
 @Composable fun PermissionGate(onGrant: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Icon(Icons.Rounded.FolderOpen, null, Modifier.size(64.dp), MaterialTheme.colorScheme.primary)
+        IconBubble(Icons.Rounded.FolderOpen, MaterialTheme.colorScheme.primary, 96.dp)
         Text("Allow access to all files", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("The file manager needs this to browse, copy, move and delete files in any folder. Files never leave your phone unless you back them up.",
             Modifier.padding(vertical = 12.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -373,7 +374,7 @@ fun mediaOf(f: File): Media {
         // tab strip
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             itemsIndexed(tabs) { i, p ->
-                FilterChip(cur == i, { cur = i; sel = emptySet() }, { Text(if (p.isEmpty()) "Home" else File(p).name.ifEmpty { "Storage" }, maxLines = 1) },
+                VChip(cur == i, { cur = i; sel = emptySet() }, { Text(if (p.isEmpty()) "Home" else File(p).name.ifEmpty { "Storage" }, maxLines = 1) },
                     trailingIcon = if (tabs.size > 1) ({ Icon(Icons.Rounded.Close, "Close tab", Modifier.size(16.dp).clickable {
                         tabs = tabs.filterIndexed { j, _ -> j != i }; cur = cur.coerceAtMost(tabs.size - 1).let { if (i < cur) it - 1 else it }.coerceAtLeast(0); sel = emptySet()
                     }) }) else null)
@@ -385,60 +386,59 @@ fun mediaOf(f: File): Media {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (path.isEmpty()) {
                 val qa = remember { quickAccess() }
-                val tools = listOf(Triple("search", "Search", Icons.Rounded.Search), Triple("analyzer", "Storage analyzer", Icons.Rounded.PieChart),
-                    Triple("dups", "Duplicate finder", Icons.Rounded.ContentCopy), Triple("apps", "Apps", Icons.Rounded.Android),
+                val tools = listOf(Triple("search", "Search", Icons.Rounded.Search), Triple("analyzer", "Analyzer", Icons.Rounded.PieChart),
+                    Triple("dups", "Duplicates", Icons.Rounded.ContentCopy), Triple("apps", "Apps", Icons.Rounded.Android),
                     Triple("recycle", "Recycle bin", Icons.Rounded.Delete), Triple("share", "Wi-Fi share", Icons.Rounded.Wifi),
-                    Triple("net", "Network & cloud drives", Icons.Rounded.Dns), Triple("ftpd", "FTP server", Icons.Rounded.Upload),
-                    Triple("cleaner", "Media & free up space", Icons.Rounded.CleaningServices))
+                    Triple("net", "Network drives", Icons.Rounded.Dns), Triple("ftpd", "FTP server", Icons.Rounded.Upload),
+                    Triple("cleaner", "Free up space", Icons.Rounded.CleaningServices))
                 LazyColumn(Modifier.fillMaxSize()) {
                     items(roots) { (name, f) ->
                         val st = remember(f) { try { StatFs(f.path) } catch (_: Exception) { null } }
                         val total = st?.totalBytes ?: 0L; val used = total - (st?.availableBytes ?: 0L)
-                        Card(Modifier.padding(16.dp, 6.dp).fillMaxWidth().clickable { go(f.path) }, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceVariant)) {
-                            Column(Modifier.padding(18.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Storage, null, tint = MaterialTheme.colorScheme.primary); Text("  $name", fontWeight = FontWeight.SemiBold) }
-                                Spacer(Modifier.height(10.dp))
-                                if (total > 0) LinearProgressIndicator(progress = { used / total.toFloat() }, Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)))
-                                Text("${size(used)} of ${size(total)} used", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HeroCard(onClick = { go(f.path) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                StorageRing(if (total > 0) used / total.toFloat() else 0f)
+                                Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                                    Text(name, style = MaterialTheme.typography.titleLarge)
+                                    Text("${size(used)} of ${size(total)} used", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Icon(Icons.Rounded.ChevronRight, "Open")
                             }
                         }
                     }
-                    item { Text("Quick access", Modifier.padding(20.dp, 14.dp, 20.dp, 4.dp), fontWeight = FontWeight.SemiBold) }
+                    item { SectionTitle("Quick access") }
                     item { LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(qa) { (n, f) -> AssistChip({ go(f.path) }, { Text(n) }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
                     } }
                     if (bookmarks.isNotEmpty()) {
-                        item { Text("Bookmarks", Modifier.padding(20.dp, 18.dp, 20.dp, 0.dp), fontWeight = FontWeight.SemiBold) }
+                        item { SectionTitle("Bookmarks") }
                         items(bookmarks.toList()) { p ->
-                            ListItem(modifier = Modifier.clickable { go(p) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text(File(p).name.ifEmpty { p }, maxLines = 1) }, supportingContent = { Text(p, maxLines = 1) },
+                            VRow(modifier = Modifier.clickable { go(p) },                                headlineContent = { Text(File(p).name.ifEmpty { p }, maxLines = 1) }, supportingContent = { Text(p, maxLines = 1) },
                                 leadingContent = { Icon(Icons.Rounded.Star, null, tint = Gold) },
                                 trailingContent = { IconButton({ toggleBookmark(p) }) { Icon(Icons.Rounded.Close, "Remove") } })
                         }
                     }
                     val rec = recents.map { File(it) }.filter { it.exists() }.take(6)
                     if (rec.isNotEmpty()) {
-                        item { Text("Recent", Modifier.padding(20.dp, 18.dp, 20.dp, 0.dp), fontWeight = FontWeight.SemiBold) }
+                        item { SectionTitle("Recent") }
                         items(rec) { f ->
-                            ListItem(modifier = Modifier.clickable { go(f.parent ?: ""); openFile(f) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text(f.name, maxLines = 1) }, supportingContent = { Text("${f.parent}", maxLines = 1) }, leadingContent = { FileGlyph(f, false, 44) })
+                            VRow(modifier = Modifier.clickable { go(f.parent ?: ""); openFile(f) },                                headlineContent = { Text(f.name, maxLines = 1) }, supportingContent = { Text("${f.parent}", maxLines = 1) }, leadingContent = { FileGlyph(f, false, 44) })
                         }
                     }
-                    item { Text("Tools", Modifier.padding(20.dp, 18.dp, 20.dp, 6.dp), fontWeight = FontWeight.SemiBold) }
-                    items(tools.chunked(2)) { row ->
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { SectionTitle("Tools") }
+                    items(tools.chunked(3)) { row ->
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             row.forEach { (id, label, ic) ->
-                                Card(Modifier.weight(1f).clickable { tool = id }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceVariant)) {
-                                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Icon(ic, null, tint = MaterialTheme.colorScheme.primary); Text("  $label", style = MaterialTheme.typography.bodyMedium, maxLines = 2) }
-                                }
+                                val tint = listOf(MaterialTheme.colorScheme.primary, Indigo, Rose, Gold)[tools.indexOfFirst { it.first == id } % 4]
+                                ToolTile(label, ic, tint, Modifier.weight(1f)) { tool = id }
                             }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                     item { Spacer(Modifier.height(24.dp)) }
                 }
             } else if (listing.isEmpty()) {
-                Text("This folder is empty.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                EmptyState(Icons.Rounded.FolderOpen, "This folder is empty")
             } else if (grid) {
                 LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listing, key = { it.f.path }) { it ->
@@ -452,11 +452,11 @@ fun mediaOf(f: File): Media {
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
                     items(listing, key = { it.f.path }) { it ->
                         val picked = it.f.path in sel
-                        ListItem(modifier = Modifier.tapLong({ if (sel.isNotEmpty()) sel = if (picked) sel - it.f.path else sel + it.f.path else if (it.dir) go(it.f.path) else openFile(it.f) }, { sel = sel + it.f.path }),
-                            colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.primary.copy(.14f) else Color.Transparent),
+                        VRow(modifier = Modifier.tapLong({ if (sel.isNotEmpty()) sel = if (picked) sel - it.f.path else sel + it.f.path else if (it.dir) go(it.f.path) else openFile(it.f) }, { sel = sel + it.f.path }),
+                            selected = picked,
                             headlineContent = { Text(it.f.name, maxLines = 1) },
                             supportingContent = { Text(if (it.dir) "${it.f.list()?.size ?: 0} items · ${df.format(Date(it.mod))}" else "${size(it.size)} · ${df.format(Date(it.mod))}", maxLines = 1) },
                             leadingContent = { if (sel.isNotEmpty()) Box(Modifier.size(44.dp), Alignment.Center) { Checkbox(picked, null) } else FileGlyph(it.f, it.dir, 44) })
@@ -466,7 +466,7 @@ fun mediaOf(f: File): Media {
         }
 
         task?.let { t ->
-            Surface(tonalElevation = 3.dp) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${t.label}…", style = MaterialTheme.typography.labelLarge)
@@ -478,7 +478,7 @@ fun mediaOf(f: File): Media {
             }
         }
         val cb = clip
-        if (cb != null && path.isNotEmpty() && task == null) Surface(tonalElevation = 3.dp) {
+        if (cb != null && path.isNotEmpty() && task == null) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(Modifier.fillMaxWidth().padding(16.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${cb.first.size} item(s) to ${if (cb.second) "move" else "copy"}", Modifier.weight(1f))
                 TextButton({ clip = null }) { Text("Cancel") }

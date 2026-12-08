@@ -66,19 +66,20 @@ import java.util.*
     val df = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
     val req = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { refresh() }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { Header("Files", "Everything on your device") }
-        item { SearchBar(q, { q = it }) }
+        item { SearchBar(q, { q = it }, "Search files & folders") }
         item {
-            Card(Modifier.padding(16.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("${size(used)} of ${size(total)} used", fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(progress = { used / total.toFloat() }, Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)))
+            HeroCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StorageRing(used / total.toFloat())
+                    Column(Modifier.padding(start = 18.dp)) {
+                        Text("${size(used)} used", style = MaterialTheme.typography.headlineSmall)
+                        Text("of ${size(total)}", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }
         if (Build.VERSION.SDK_INT >= 30 && freeable.isNotEmpty()) item {
-            Card(Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primary.copy(.15f))) {
+            Card(Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer)) {
                 Column(Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.CleaningServices, null, tint = MaterialTheme.colorScheme.primary)
@@ -91,13 +92,12 @@ import java.util.*
         }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(4) { i -> FilterChip(cat == i, { cat = if (cat == i) -1 else i }, { Text("${names[i]} · ${lists[i].size}") }, leadingIcon = { Icon(icon(i), null, Modifier.size(18.dp)) }) }
+                items(4) { i -> VChip(cat == i, { cat = if (cat == i) -1 else i }, { Text("${names[i]} · ${lists[i].size}") }, leadingIcon = { Icon(icon(i), null, Modifier.size(18.dp)) }) }
             }
         }
-        item { Text(if (cat < 0) "Recent files" else names[cat], Modifier.padding(20.dp, 18.dp, 20.dp, 4.dp), fontWeight = FontWeight.SemiBold) }
+        item { SectionTitle(if (cat < 0) "Recent files" else names[cat]) }
         items(shown, key = { it.key }) { m ->
-            ListItem(modifier = Modifier.clickable { openMedia(c, m) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            VRow(modifier = Modifier.clickable { openMedia(c, m) },
                 headlineContent = { Text(m.name, maxLines = 1) },
                 supportingContent = { Text("${m.folder} · ${size(m.size)} · ${df.format(Date(m.date))}", maxLines = 1) },
                 leadingContent = {

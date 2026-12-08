@@ -63,7 +63,7 @@ private val kindColors = listOf(Color(0xFF00C2B8), Color(0xFF5B6CFF), Color(0xFF
 
 @Composable fun ToolChips(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(labels) { i, l -> FilterChip(selected == i, { onPick(i) }, { Text(l) }) }
+        itemsIndexed(labels) { i, l -> VChip(selected == i, { onPick(i) }, { Text(l) }) }
     }
 }
 
@@ -106,8 +106,7 @@ private val kindColors = listOf(Color(0xFF00C2B8), Color(0xFF5B6CFF), Color(0xFF
             if (r != null) {
                 Text("${r.size}${if (r.size == 500) "+" else ""} results", Modifier.padding(16.dp, 10.dp, 16.dp, 2.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyColumn { items(r, key = { it.path }) { f ->
-                    ListItem(modifier = Modifier.clickable { onOpen(f) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text(f.name, maxLines = 1) },
+                    VRow(modifier = Modifier.clickable { onOpen(f) },                        headlineContent = { Text(f.name, maxLines = 1) },
                         supportingContent = { Text("${f.parent} · ${if (f.isFile) size(f.length()) + " · " else ""}${df.format(Date(f.lastModified()))}", maxLines = 1) },
                         leadingContent = { FileGlyph(f, f.isDirectory, 44) })
                 } }
@@ -154,8 +153,7 @@ class Scan(val bytes: LongArray, val top: List<Pair<File, Long>>, val files: Int
                 }
             }
             items(s.top, key = { it.first.path }) { (f, l) ->
-                ListItem(modifier = Modifier.clickable { onOpen(f) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(f.name, maxLines = 1) }, supportingContent = { Text(f.parent ?: "", maxLines = 1) },
+                VRow(modifier = Modifier.clickable { onOpen(f) },                    headlineContent = { Text(f.name, maxLines = 1) }, supportingContent = { Text(f.parent ?: "", maxLines = 1) },
                     leadingContent = { FileGlyph(f, false, 44) }, trailingContent = { Text(size(l)) })
             }
         }
@@ -192,14 +190,13 @@ class Scan(val bytes: LongArray, val top: List<Pair<File, Long>>, val files: Int
     }) {
         val g = groups
         if (g == null) Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) { CircularProgressIndicator(); Text("Comparing files…", Modifier.padding(16.dp)) }
-        else if (g.isEmpty()) Text("No duplicates found in ${root.path}.", Modifier.padding(24.dp))
+        else if (g.isEmpty()) EmptyState(Icons.Rounded.CheckCircle, "No duplicates found", root.path)
         else Column(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.weight(1f)) {
                 g.forEachIndexed { gi, files ->
                     item { Text("${files.size} copies · ${size(files[0].length())} each", Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp), fontWeight = FontWeight.SemiBold) }
                     items(files, key = { "$gi:${it.path}" }) { f ->
-                        ListItem(modifier = Modifier.clickable { del = if (f.path in del) del - f.path else del + f.path }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text(f.name, maxLines = 1) }, supportingContent = { Text(f.parent ?: "", maxLines = 1) },
+                        VRow(modifier = Modifier.clickable { del = if (f.path in del) del - f.path else del + f.path },                            headlineContent = { Text(f.name, maxLines = 1) }, supportingContent = { Text(f.parent ?: "", maxLines = 1) },
                             leadingContent = { Checkbox(f.path in del, null) }, trailingContent = { FileGlyph(f, false, 40) })
                     }
                 }
@@ -230,15 +227,14 @@ class AppRow(val label: String, val pkg: String, val ver: String, val apk: File,
     }
     FullDialog("Apps", onClose) {
         Column(Modifier.fillMaxSize()) {
-            SearchBar(q, { q = it })
+            SearchBar(q, { q = it }, "Search apps")
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Show system apps", Modifier.weight(1f)); Switch(sys, { sys = it })
             }
             val l = apps?.filter { (sys || !it.system) && (q.isBlank() || it.label.contains(q, true) || it.pkg.contains(q, true)) }
             if (l == null) Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
             else LazyColumn { items(l, key = { it.pkg }) { a ->
-                ListItem(modifier = Modifier.clickable { menu = a.pkg }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(a.label, maxLines = 1) }, supportingContent = { Text("${a.pkg} · ${a.ver} · ${size(a.apk.length())}", maxLines = 1) },
+                VRow(modifier = Modifier.clickable { menu = a.pkg },                    headlineContent = { Text(a.label, maxLines = 1) }, supportingContent = { Text("${a.pkg} · ${a.ver} · ${size(a.apk.length())}", maxLines = 1) },
                     leadingContent = { val ic = remember(a.pkg) { try { pm.getApplicationIcon(a.pkg) } catch (_: Exception) { null }; }; AsyncImage(ic, null, Modifier.size(44.dp)) },
                     trailingContent = { Box {
                         Icon(Icons.Rounded.MoreVert, null)
@@ -271,11 +267,10 @@ class AppRow(val label: String, val pkg: String, val ver: String, val apk: File,
     FullDialog("Recycle bin", onClose, { if (list.isNotEmpty()) TextButton({ ask = "empty" }) { Text("Empty") } }) {
         Column(Modifier.fillMaxSize()) {
             Text("Deleted files stay here for ${Recycle.DAYS} days. Uninstalling the app clears the bin.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (list.isEmpty()) Text("The bin is empty.", Modifier.padding(16.dp))
+            if (list.isEmpty()) EmptyState(Icons.Rounded.Delete, "The bin is empty")
             LazyColumn(Modifier.weight(1f)) { items(list, key = { it.optString("id") }) { o ->
                 val id = o.optString("id"); val orig = File(o.optString("orig"))
-                ListItem(modifier = Modifier.clickable { sel = if (id in sel) sel - id else sel + id }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(o.optString("name"), maxLines = 1) },
+                VRow(modifier = Modifier.clickable { sel = if (id in sel) sel - id else sel + id },                    headlineContent = { Text(o.optString("name"), maxLines = 1) },
                     supportingContent = { Text("${orig.parent} · ${size(o.optLong("size"))} · ${df.format(Date(o.optLong("t")))}", maxLines = 1) },
                     leadingContent = { Checkbox(id in sel, null) })
             } }
@@ -298,7 +293,7 @@ object ShareState { var server by mutableStateOf<HttpShare?>(null) }
     val s = ShareState.server
     FullDialog("Wi-Fi share", onClose) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(Icons.Rounded.Wifi, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
+            IconBubble(Icons.Rounded.Wifi, MaterialTheme.colorScheme.primary, 72.dp)
             Text("Open this phone's files in a browser on any device on the same Wi-Fi. Read-only. The link has a random code, so only people you give it to can browse.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (s == null || !s.running) {
                 Text("Folder: ${root.path}", fontWeight = FontWeight.SemiBold)
@@ -327,7 +322,7 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
     var pass by remember { mutableStateOf(Crypto.randomHex(3)) }
     FullDialog("FTP server", onClose) {
         Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(Icons.Rounded.Upload, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
+            IconBubble(Icons.Rounded.Upload, MaterialTheme.colorScheme.primary, 72.dp)
             Text("Let a computer read and write this phone's files over Wi-Fi with any FTP client (FileZilla, Windows Explorer, Finder). Login is required; traffic is not encrypted, so only use it on a network you trust.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (s == null || !s.running) {
                 Text("Folder: ${root.path}", fontWeight = FontWeight.SemiBold)
@@ -369,10 +364,9 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
     FullDialog("Network & cloud", onClose, { IconButton({ add = true }) { Icon(Icons.Rounded.Add, "Add connection") } }) {
         Column(Modifier.fillMaxSize()) {
             Text("FTP, SFTP, SMB, WebDAV, Dropbox, Google Drive, OneDrive and the root file system (rooted phones). Passwords and sign-in tokens are stored on this phone only.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (list.isEmpty()) Text("No connections yet. Tap + to add one.", Modifier.padding(16.dp))
+            if (list.isEmpty()) EmptyState(Icons.Rounded.Dns, "No connections yet", "Tap + to add one.")
             LazyColumn { items(list, key = { it.optString("id") }) { o ->
-                ListItem(modifier = Modifier.clickable { open = o }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(o.optString("n"), maxLines = 1) }, supportingContent = { Text(Net.label(o.optString("t")) + if (o.optString("h").isNotEmpty() && OAuth.provs[o.optString("t")] == null) " · " + o.optString("h") else "", maxLines = 1) },
+                VRow(modifier = Modifier.clickable { open = o },                    headlineContent = { Text(o.optString("n"), maxLines = 1) }, supportingContent = { Text(Net.label(o.optString("t")) + if (o.optString("h").isNotEmpty() && OAuth.provs[o.optString("t")] == null) " · " + o.optString("h") else "", maxLines = 1) },
                     leadingContent = { Icon(Icons.Rounded.Dns, null, tint = MaterialTheme.colorScheme.primary) },
                     trailingContent = { IconButton({ Net.remove(c, o.optString("id")); ver++ }) { Icon(Icons.Rounded.Delete, "Remove") } })
             } }
@@ -381,7 +375,7 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
     if (add) AlertDialog(onDismissRequest = { if (!signing) add = false }, title = { Text("New connection") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                types.forEach { k -> FilterChip(type == k, { type = k; port = if (k == "sftp") "22" else "21" }, { Text(Net.label(k)) }) }
+                types.forEach { k -> VChip(type == k, { type = k; port = if (k == "sftp") "22" else "21" }, { Text(Net.label(k)) }) }
             }
             OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
             if (type == "root") Text("Needs a rooted phone. Android will ask you to grant root the first time you open it.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -457,10 +451,9 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
             val l = list
             if (l == null) Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
             else LazyColumn {
-                if (stack.size > 1) item { ListItem(modifier = Modifier.clickable { stack = stack.dropLast(1) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent), headlineContent = { Text("..") }, leadingContent = { Icon(Icons.Rounded.Folder, null, tint = Gold) }) }
+                if (stack.size > 1) item { VRow(modifier = Modifier.clickable { stack = stack.dropLast(1) }, headlineContent = { Text("..") }, leadingContent = { Icon(Icons.Rounded.Folder, null, tint = Gold) }) }
                 items(l, key = { it.path }) { it ->
-                    ListItem(modifier = Modifier.clickable { if (it.dir) stack = stack + it.path else menu = it.path }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text(it.name, maxLines = 1) }, supportingContent = { Text(if (it.dir) "Folder" else size(it.size)) },
+                    VRow(modifier = Modifier.clickable { if (it.dir) stack = stack + it.path else menu = it.path },                        headlineContent = { Text(it.name, maxLines = 1) }, supportingContent = { Text(if (it.dir) "Folder" else size(it.size)) },
                         leadingContent = { Icon(if (it.dir) Icons.Rounded.Folder else Icons.Rounded.Description, null, tint = if (it.dir) Gold else MaterialTheme.colorScheme.primary) },
                         trailingContent = { Box {
                             IconButton({ menu = it.path }) { Icon(Icons.Rounded.MoreVert, "More") }

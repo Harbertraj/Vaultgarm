@@ -76,90 +76,79 @@ import java.util.*
     fun savePass() { p.encPass = pass; if (pass.isBlank()) { enc = false; p.encOn = false }; dlg = null; toast(c, "Passphrase saved") }
     val pkb = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
 
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        Header("Settings", "Connect your Telegram cloud")
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), label = { Text("Bot token") }, singleLine = true)
-            OutlinedTextField(ch, { ch = it }, Modifier.fillMaxWidth(), label = { Text("Channel / chat ID (e.g. -100123…)") }, singleLine = true)
-            Button({ p.token = t.trim(); p.chat = ch.trim(); toast(c, "Saved") }, Modifier.fillMaxWidth()) { Text("Save") }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Auto backup every 6 hours", Modifier.weight(1f))
-                Switch(auto, { auto = it; p.sp.edit().putBoolean("auto", it).apply(); autoBackup(c, it) })
+    Column(Modifier.imePadding().verticalScroll(rememberScrollState())) {
+        Header("Settings", "Cloud, security and appearance")
+        HeroCard {
+            Text("Your cloud", style = MaterialTheme.typography.labelLarge)
+            Text("${live.size} files · ${size(live.sumOf { it.optLong("s") })}", style = MaterialTheme.typography.headlineSmall)
+            Text("${live.count { it.encrypted }} encrypted · ${live.count { it.inVault }} in Vault · ${live.count { it.fav }} favourites", style = MaterialTheme.typography.bodyMedium)
+            Text("${Cloud.folders(c).size} folders · ${stats.count { it.inTrash }} in trash", style = MaterialTheme.typography.bodyMedium)
+        }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SectionCard("Telegram connection", Icons.Rounded.Cloud) {
+                OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), label = { Text("Bot token") }, singleLine = true)
+                OutlinedTextField(ch, { ch = it }, Modifier.fillMaxWidth(), label = { Text("Channel / chat ID (e.g. -100123…)") }, singleLine = true)
+                Button({ p.token = t.trim(); p.chat = ch.trim(); toast(c, "Saved") }, Modifier.fillMaxWidth()) { Text("Save") }
+                SwitchRow("Auto backup every 6 hours", auto) { auto = it; p.sp.edit().putBoolean("auto", it).apply(); autoBackup(c, it) }
+                Text("Setup: 1) Message @BotFather → /newbot → copy the token. 2) Create a private channel, add your bot as admin. 3) Get the channel ID (starts with -100) and paste both above.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("Setup: 1) Message @BotFather → /newbot → copy the token. 2) Create a private channel, add your bot as admin. 3) Get the channel ID (starts with -100) and paste both above.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-            HorizontalDivider()
-            Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("System", "Light", "Dark").forEachIndexed { i, l -> FilterChip(Look.mode == i, { Look.mode = i; Look.save(c) }, { Text(l) }) }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                itemsIndexed(Look.accents) { i, (n, col) ->
-                    Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(col).clickable { Look.accent = i; Look.save(c) }, Alignment.Center) {
-                        if (Look.accent == i) Icon(Icons.Rounded.Check, n, tint = Color.White)
+            SectionCard("Appearance", Icons.Rounded.Palette) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("System", "Light", "Dark").forEachIndexed { i, l -> VChip(Look.mode == i, { Look.mode = i; Look.save(c) }, { Text(l) }) }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    itemsIndexed(Look.accents) { i, (n, col) ->
+                        Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(col).clickable { Look.accent = i; Look.save(c) }, Alignment.Center) {
+                            if (Look.accent == i) Icon(Icons.Rounded.Check, n, tint = Color.White)
+                        }
                     }
                 }
+                SwitchRow("AMOLED black (dark mode)", Look.amoled) { Look.amoled = it; Look.save(c) }
+                var rb by remember { mutableStateOf(p.sp.getBoolean("ex_rb", true)) }
+                SwitchRow("File manager: use Recycle Bin when deleting", rb) { rb = it; p.sp.edit().putBoolean("ex_rb", it).apply() }
+                TextButton({ p.sp.edit().putBoolean("onb", false).apply(); toast(c, "Welcome tour shows next time you open the app") }) { Text("Show welcome tour again") }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("AMOLED black (dark mode)", Modifier.weight(1f)); Switch(Look.amoled, { Look.amoled = it; Look.save(c) })
-            }
-            var rb by remember { mutableStateOf(p.sp.getBoolean("ex_rb", true)) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("File manager: use Recycle Bin when deleting", Modifier.weight(1f)); Switch(rb, { rb = it; p.sp.edit().putBoolean("ex_rb", it).apply() })
-            }
-            TextButton({ p.sp.edit().putBoolean("onb", false).apply(); toast(c, "Welcome tour shows next time you open the app") }) { Text("Show welcome tour again") }
 
-            HorizontalDivider()
-            Text("Encryption", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Encrypts every upload on your phone with AES-256-GCM before it leaves. Telegram only stores unreadable blobs. The Private Vault always uses this passphrase.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Passphrase (8+ characters)") }, singleLine = true,
-                visualTransformation = if (showPass) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { IconButton({ showPass = !showPass }) { Icon(if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Show") } })
-            Button({
-                if (pass != p.encPass && p.encPass.isNotBlank() && stats.any { it.encrypted }) dlg = "changePass"
-                else if (pass.isNotBlank() && pass.length < 8) toast(c, "Use at least 8 characters") else savePass()
-            }, Modifier.fillMaxWidth()) { Text("Save passphrase") }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Encrypt all new uploads", Modifier.weight(1f))
-                Switch(enc, { v -> if (v && p.encPass.length < 8) toast(c, "Save a passphrase first") else { enc = v; p.encOn = v } })
-            }
-            Text("If you lose this passphrase, encrypted files cannot be recovered by anyone.", color = MaterialTheme.colorScheme.error)
-
-            HorizontalDivider()
-            Text("Vault PIN", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (Vault.hasPin(c)) {
-                OutlinedTextField(oldPin, { oldPin = it.filter(Char::isDigit).take(8) }, Modifier.fillMaxWidth(), label = { Text("Current PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = pkb)
-                OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(8) }, Modifier.fillMaxWidth(), label = { Text("New PIN (4–8 digits)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = pkb)
+            SectionCard("Encryption", Icons.Rounded.Shield) {
+                Text("Encrypts every upload on your phone with AES-256-GCM before it leaves. Telegram only stores unreadable blobs. The Private Vault always uses this passphrase.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Passphrase (8+ characters)") }, singleLine = true,
+                    visualTransformation = if (showPass) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = { IconButton({ showPass = !showPass }) { Icon(if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Show") } })
                 Button({
-                    if (!Vault.check(c, oldPin)) toast(c, "Current PIN is wrong")
-                    else if (newPin.length < 4) toast(c, "New PIN needs 4–8 digits")
-                    else { Vault.setPin(c, newPin); oldPin = ""; newPin = ""; toast(c, "PIN changed") }
-                }, Modifier.fillMaxWidth()) { Text("Change PIN") }
-            } else Text("Create your PIN by opening Cloud → Vault.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            HorizontalDivider()
-            Text("Backup of your file list", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Your list of cloud files lives only on this phone. Keep a copy so a new phone can restore it (it is encrypted when a passphrase is set).", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton({ exp.launch(if (p.encPass.isBlank()) "vaultgram-index.json" else "vaultgram-index.json.enc") }, Modifier.fillMaxWidth()) { Text("Export index to a file") }
-            OutlinedButton({ imp.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Import index from a file") }
-            OutlinedButton({
-                if (Tg.setupError(c) != null) toast(c, Tg.setupError(c)!!) else scope.launch {
-                    busy = "Sending index to Telegram…"
-                    val ok = withContext(Dispatchers.IO) { Tg.sendIndex(c) }
-                    busy = null; toast(c, if (ok) "Index sent to your channel" else "Could not send index")
-                }
-            }, Modifier.fillMaxWidth()) { Text("Send index to my Telegram channel") }
-            Busy(busy)
-
-            HorizontalDivider()
-            Text("Your cloud", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${live.size} files · ${size(live.sumOf { it.optLong("s") })}", fontWeight = FontWeight.SemiBold)
-                    Text("${live.count { it.encrypted }} encrypted · ${live.count { it.inVault }} in Vault · ${live.count { it.fav }} favourites")
-                    Text("${Cloud.folders(c).size} folders · ${stats.count { it.inTrash }} in trash")
-                }
+                    if (pass != p.encPass && p.encPass.isNotBlank() && stats.any { it.encrypted }) dlg = "changePass"
+                    else if (pass.isNotBlank() && pass.length < 8) toast(c, "Use at least 8 characters") else savePass()
+                }, Modifier.fillMaxWidth()) { Text("Save passphrase") }
+                SwitchRow("Encrypt all new uploads", enc) { v -> if (v && p.encPass.length < 8) toast(c, "Save a passphrase first") else { enc = v; p.encOn = v } }
+                Text("If you lose this passphrase, encrypted files cannot be recovered by anyone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
+
+            SectionCard("Vault PIN", Icons.Rounded.Lock) {
+                if (Vault.hasPin(c)) {
+                    OutlinedTextField(oldPin, { oldPin = it.filter(Char::isDigit).take(8) }, Modifier.fillMaxWidth(), label = { Text("Current PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = pkb)
+                    OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(8) }, Modifier.fillMaxWidth(), label = { Text("New PIN (4–8 digits)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = pkb)
+                    Button({
+                        if (!Vault.check(c, oldPin)) toast(c, "Current PIN is wrong")
+                        else if (newPin.length < 4) toast(c, "New PIN needs 4–8 digits")
+                        else { Vault.setPin(c, newPin); oldPin = ""; newPin = ""; toast(c, "PIN changed") }
+                    }, Modifier.fillMaxWidth()) { Text("Change PIN") }
+                } else Text("Create your PIN by opening Cloud → Vault.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            SectionCard("Backup of your file list", Icons.Rounded.Backup) {
+                Text("Your list of cloud files lives only on this phone. Keep a copy so a new phone can restore it (it is encrypted when a passphrase is set).", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton({ exp.launch(if (p.encPass.isBlank()) "vaultgram-index.json" else "vaultgram-index.json.enc") }, Modifier.fillMaxWidth()) { Text("Export index to a file") }
+                OutlinedButton({ imp.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Import index from a file") }
+                OutlinedButton({
+                    if (Tg.setupError(c) != null) toast(c, Tg.setupError(c)!!) else scope.launch {
+                        busy = "Sending index to Telegram…"
+                        val ok = withContext(Dispatchers.IO) { Tg.sendIndex(c) }
+                        busy = null; toast(c, if (ok) "Index sent to your channel" else "Could not send index")
+                    }
+                }, Modifier.fillMaxWidth()) { Text("Send index to my Telegram channel") }
+                Busy(busy)
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 
