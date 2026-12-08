@@ -63,7 +63,7 @@ import java.util.*
     val has = remember { Vault.hasPin(c) }
     var pin by remember { mutableStateOf("") }; var pin2 by remember { mutableStateOf("") }; var err by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(Icons.Rounded.Lock, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
+        IconBubble(Icons.Rounded.Lock, MaterialTheme.colorScheme.primary, 80.dp)
         Text(if (has) "Private Vault" else "Create your Vault PIN", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Vault files are encrypted on your phone before they reach Telegram, and hidden from every other list. The vault locks when you leave the app.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -166,10 +166,20 @@ import java.util.*
                 }
             }
         }
-        Button({ val e = Tg.setupError(c); if (e != null) toast(c, e) else { backupNow(c); toast(c, "Backup started in background") } }, Modifier.padding(16.dp, 8.dp).fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-            Icon(Icons.Rounded.CloudUpload, null); Spacer(Modifier.width(8.dp)); Text("Back up photos & videos now")
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+        if (sel.isEmpty()) HeroCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CloudDone, null, Modifier.size(36.dp))
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text(size(visible.sumOf { it.optLong("s") }), style = MaterialTheme.typography.headlineMedium)
+                    Text("stored in your Telegram channel", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            HeroButton("Back up photos & videos", Icons.Rounded.CloudUpload) { val e = Tg.setupError(c); if (e != null) toast(c, e) else { backupNow(c); toast(c, "Backup started in background") } }
         }
-        SearchBar(q, { q = it }) {
+        SearchBar(q, { q = it }, "Search your cloud") {
             Box {
                 IconButton({ sortMenu = true }) { Icon(Icons.Rounded.FilterList, "Sort") }
                 DropdownMenu(sortMenu, { sortMenu = false }) {
@@ -180,20 +190,20 @@ import java.util.*
             }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { FilterChip(cur == null, { f = null; sel = emptySet() }, { Text("All") }) }
-            item { FilterChip(cur == "#fav", { f = "#fav"; sel = emptySet() }, { Text("Favourites · ${visible.count { it.fav }}") }, leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) }) }
-            item { FilterChip(cur == "#vault", { f = "#vault"; sel = emptySet() }, { Text(if (Vault.open) "Vault · ${vaultItems.size}" else "Vault") }, leadingIcon = { Icon(if (Vault.open) Icons.Rounded.LockOpen else Icons.Rounded.Lock, null, Modifier.size(18.dp)) }) }
-            item { FilterChip(cur == "#trash", { f = "#trash"; sel = emptySet() }, { Text("Trash · ${binned.size}") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) }) }
+            item { VChip(cur == null, { f = null; sel = emptySet() }, { Text("All") }) }
+            item { VChip(cur == "#fav", { f = "#fav"; sel = emptySet() }, { Text("Favourites · ${visible.count { it.fav }}") }, leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) }) }
+            item { VChip(cur == "#vault", { f = "#vault"; sel = emptySet() }, { Text(if (Vault.open) "Vault · ${vaultItems.size}" else "Vault") }, leadingIcon = { Icon(if (Vault.open) Icons.Rounded.LockOpen else Icons.Rounded.Lock, null, Modifier.size(18.dp)) }) }
+            item { VChip(cur == "#trash", { f = "#trash"; sel = emptySet() }, { Text("Trash · ${binned.size}") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) }) }
         }
-        Text("My folders", Modifier.padding(16.dp, 10.dp, 16.dp, 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("My folders", Modifier.padding(20.dp, 12.dp, 20.dp, 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { AssistChip({ dlg = "newFolder" }, { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, Modifier.size(18.dp)) }) }
-            items(myFolders) { n -> FilterChip(cur == "u:$n", { f = "u:$n"; sel = emptySet() }, { Text("$n · ${visible.count { it.cfolder == n }}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
+            items(myFolders) { n -> VChip(cur == "u:$n", { f = "u:$n"; sel = emptySet() }, { Text("$n · ${visible.count { it.cfolder == n }}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
         }
         if (devFolders.isNotEmpty()) {
-            Text("From your device", Modifier.padding(16.dp, 10.dp, 16.dp, 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("From your device", Modifier.padding(20.dp, 12.dp, 20.dp, 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(devFolders) { e -> FilterChip(cur == "d:${e.key}", { f = "d:${e.key}"; sel = emptySet() }, { Text("${e.key} · ${e.value}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
+                items(devFolders) { e -> VChip(cur == "d:${e.key}", { f = "d:${e.key}"; sel = emptySet() }, { Text("${e.key} · ${e.value}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
             }
         }
         if (cur != null && cur.startsWith("u:")) Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -207,13 +217,21 @@ import java.util.*
         }
         if (cur == "#vault" && Vault.open) TextButton({ Vault.open = false }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp)); Text("  Lock now") }
         Busy(busy)
-        if (locked) VaultGate { Vault.open = true; ver++ }
-        else LazyColumn {
-            if (shown.isEmpty()) item { Text(when (cur) { "#fav" -> "Star a file to see it here."; "#trash" -> "Trash is empty."; "#vault" -> "Nothing in the Vault yet. In Photos, select items and choose Move to Vault."; else -> "No files here yet." }, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (locked) item { VaultGate { Vault.open = true; ver++ } }
+        else {
+            if (shown.isEmpty()) item {
+                when (cur) {
+                    "#fav" -> EmptyState(Icons.Rounded.Star, "No favourites yet", "Star a file to see it here.")
+                    "#trash" -> EmptyState(Icons.Rounded.Delete, "Trash is empty")
+                    "#vault" -> EmptyState(Icons.Rounded.Lock, "Nothing in the Vault yet", "In Photos, select items and choose Move to Vault.")
+                    else -> EmptyState(Icons.Rounded.CloudUpload, "No files here yet", "Back up photos or any file and it appears here.")
+                }
+            }
             items(shown, key = { it.cid }) { o ->
                 val id = o.cid; val picked = id in sel; val th = o.optString("th"); val t = o.optInt("t", 3)
-                ListItem(modifier = Modifier.tapLong({ if (sel.isNotEmpty()) sel = if (picked) sel - id else sel + id else menuId = id }, { sel = sel + id }),
-                    colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.primary.copy(.12f) else Color.Transparent),
+                VRow(modifier = Modifier.tapLong({ if (sel.isNotEmpty()) sel = if (picked) sel - id else sel + id else menuId = id }, { sel = sel + id }),
+                    selected = picked,
                     headlineContent = { Text(o.optString("n"), maxLines = 1) },
                     supportingContent = {
                         Text(listOfNotNull(o.cfolder.ifEmpty { o.optString("fo", "Other") }, size(o.optLong("s")), df.format(Date(o.optLong("d"))), if (o.encrypted) "encrypted" else null).joinToString(" · "), maxLines = 1)
@@ -221,7 +239,7 @@ import java.util.*
                     leadingContent = {
                         if (sel.isNotEmpty()) Checkbox(picked, null, Modifier.size(48.dp))
                         else if (th.isNotEmpty()) CloudThumb(th, t)
-                        else Icon(if (o.encrypted) Icons.Rounded.Lock else icon(t), null, Modifier.size(48.dp).padding(10.dp), MaterialTheme.colorScheme.primary)
+                        else IconBubble(if (o.encrypted) Icons.Rounded.Lock else icon(t), MaterialTheme.colorScheme.primary, 48.dp)
                     },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -245,6 +263,7 @@ import java.util.*
                         }
                     })
             }
+        }
         }
     }
 

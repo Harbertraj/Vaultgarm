@@ -8,6 +8,7 @@ import android.os.*
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -37,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -52,8 +55,11 @@ import java.util.*
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        enableEdgeToEdge()
         Coil.setImageLoader(ImageLoader.Builder(this).components { add(VideoFrameDecoder.Factory()) }.crossfade(true).build())
         Look.load(this)
+        TgClient.start(this)
+        handleShortcut(intent)
         setContent {
             VaultTheme {
                 var onb by remember { mutableStateOf(Prefs(this@MainActivity).sp.getBoolean("onb", false)) }
@@ -61,6 +67,14 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleShortcut(intent) }
+
+    /** A home-screen shortcut asks the file manager to open a folder. */
+    private fun handleShortcut(i: Intent?) {
+        val p = i?.getStringExtra("vg_path") ?: return
+        Nav.path = p; Nav.tab = 1
+    }
+
     /** The private vault locks itself whenever the app leaves the foreground. */
     override fun onStop() { Vault.open = false; super.onStop() }
 }
@@ -78,16 +92,6 @@ object Look {
         accent = sp.getInt("lk_a", 0).coerceIn(0, accents.size - 1); amoled = sp.getBoolean("lk_b", false); mode = sp.getInt("lk_m", 0)
     }
     fun save(c: Context) { Prefs(c).sp.edit().putInt("lk_a", accent).putBoolean("lk_b", amoled).putInt("lk_m", mode).apply() }
-}
-
-@Composable fun VaultTheme(content: @Composable () -> Unit) {
-    val dark = when (Look.mode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-    val ac = Look.accents[Look.accent].second
-    val scheme = if (dark) {
-        if (Look.amoled) darkColorScheme(primary = ac, secondary = Indigo, background = Color.Black, surface = Color(0xFF0A0A0A), surfaceVariant = Color(0xFF181818))
-        else darkColorScheme(primary = ac, secondary = Indigo, background = Color(0xFF0B1220), surface = Color(0xFF131C2E), surfaceVariant = Color(0xFF1C2740))
-    } else lightColorScheme(primary = lerp(ac, Color.Black, .25f), secondary = Indigo, background = Color(0xFFF6F8FC), surface = Color.White, surfaceVariant = Color(0xFFE8EEF9))
-    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 fun size(b: Long) = when { b > 1e9 -> "%.1f GB".format(b / 1e9); b > 1e6 -> "%.1f MB".format(b / 1e6); else -> "${b / 1000} KB" }
@@ -112,6 +116,7 @@ fun mediaRequest(c: Context, uris: List<Uri>, mode: Int): IntentSenderRequest? {
     return pointerInput(Unit) { detectTapGestures(onLongPress = { l() }, onTap = { t() }) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable fun App() {
     var tab by remember { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(0) }
@@ -119,37 +124,50 @@ fun mediaRequest(c: Context, uris: List<Uri>, mode: Int): IntentSenderRequest? {
     else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
     LaunchedEffect(Unit) { ask.launch(perms) }
+    LaunchedEffect(Nav.tab) { Nav.tab?.let { tab = it; Nav.tab = null } }
     val tabs = listOf("Photos" to Icons.Rounded.PhotoLibrary, "Files" to Icons.Rounded.Folder, "Cloud" to Icons.Rounded.Cloud, "Settings" to Icons.Rounded.Settings)
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = {
-        NavigationBar { tabs.forEachIndexed { i, (l, ic) -> NavigationBarItem(tab == i, { tab = i; tick++ }, { Icon(ic, l) }, label = { Text(l) }) } }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = {
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+            tabs.forEachIndexed { i, (l, ic) ->
+                NavigationBarItem(tab == i, { tab = i; tick++ }, { Icon(ic, l) }, label = { Text(l) },
+                    colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer, selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant))
+            }
+        }
     }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
+        Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
             when (tab) { 0 -> Photos(tick); 1 -> Explorer(tick); 2 -> CloudTab(tick); else -> SettingsTab() }
         }
     }
 }
 
 @Composable fun Header(t: String, s: String) {
-    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(.2f), Color.Transparent))).statusBarsPadding().padding(20.dp, 20.dp, 20.dp, 12.dp)) {
-        Text(t, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(s, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)) {
+        Text(t, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 /** Replaces the header while items are selected. */
 @Composable fun SelBar(count: Int, onClear: () -> Unit, onAll: () -> Unit, actions: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClear) { Icon(Icons.Rounded.Close, "Clear selection") }
-        Text("$count selected", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-        IconButton(onAll) { Icon(Icons.Rounded.SelectAll, "Select all") }
-        actions()
+    Surface(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp), shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClear) { Icon(Icons.Rounded.Close, "Clear selection") }
+            Text("$count selected", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            IconButton(onAll) { Icon(Icons.Rounded.SelectAll, "Select all") }
+            actions()
+        }
     }
 }
 
 @Composable fun Busy(text: String?) {
-    if (text != null) Column(Modifier.fillMaxWidth().padding(16.dp, 6.dp)) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (text != null) Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(14.dp)) {
+            Text(text, style = MaterialTheme.typography.labelLarge)
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp).clip(CircleShape))
+        }
     }
 }
 
@@ -172,18 +190,23 @@ fun openMedia(c: Context, m: Media) {
     try { c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(m.uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } catch (_: Exception) { toast(c, "No app can open this") }
 }
 
-@Composable fun SearchBar(q: String, on: (String) -> Unit, trailing: @Composable (() -> Unit)? = null) {
-    OutlinedTextField(q, on, Modifier.fillMaxWidth().padding(16.dp, 4.dp), placeholder = { Text("Search files & folders") },
-        leadingIcon = { Icon(Icons.Rounded.Search, null) }, trailingIcon = trailing, singleLine = true, shape = RoundedCornerShape(28.dp))
+@Composable fun SearchBar(q: String, on: (String) -> Unit, hint: String = "Search", trailing: @Composable (() -> Unit)? = null) {
+    TextField(q, on, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), placeholder = { Text(hint) },
+        leadingIcon = { Icon(Icons.Rounded.Search, null) }, trailingIcon = trailing, singleLine = true, shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
 }
 
 @Composable fun Thumb(m: Media, fav: Boolean, done: Boolean, sel: Boolean, onTap: () -> Unit, onLong: () -> Unit) {
-    Box(Modifier.aspectRatio(1f).tapLong(onTap, onLong)) {
+    val badge = Modifier.padding(5.dp).size(22.dp).clip(CircleShape).background(Color.Black.copy(.5f)).padding(4.dp)
+    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+        .background(if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant).tapLong(onTap, onLong)) {
         AsyncImage(m.uri, null, Modifier.fillMaxSize().then(if (sel) Modifier.padding(10.dp).clip(RoundedCornerShape(10.dp)) else Modifier), contentScale = ContentScale.Crop)
-        if (m.type == 1) Icon(Icons.Rounded.PlayCircle, null, Modifier.align(Alignment.BottomStart).padding(6.dp), Color.White)
-        if (fav) Icon(Icons.Rounded.Favorite, null, Modifier.align(Alignment.BottomEnd).padding(6.dp).size(16.dp), Rose)
-        if (done) Icon(Icons.Rounded.CloudDone, null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp), Teal)
-        if (sel) Icon(Icons.Rounded.CheckCircle, null, Modifier.align(Alignment.TopStart).padding(6.dp), Teal)
+        if (m.type == 1) Icon(Icons.Rounded.PlayArrow, "Video", Modifier.align(Alignment.BottomStart).then(badge), Color.White)
+        if (fav) Icon(Icons.Rounded.Favorite, "Favourite", Modifier.align(Alignment.BottomEnd).then(badge), Rose)
+        if (done) Icon(Icons.Rounded.CloudDone, "Backed up", Modifier.align(Alignment.TopEnd).then(badge), Teal)
+        if (sel) Icon(Icons.Rounded.CheckCircle, "Selected", Modifier.align(Alignment.TopStart).padding(5.dp), MaterialTheme.colorScheme.primary)
     }
 }
 

@@ -54,76 +54,52 @@ import org.json.JSONArray
 import java.io.File
 
 @Composable fun Onboarding(onDone: () -> Unit) {
-    val c = LocalContext.current; val p = remember { Prefs(c) }; val scope = rememberCoroutineScope()
+    val c = LocalContext.current; val p = remember { Prefs(c) }
     var step by remember { mutableIntStateOf(0) }
-    var token by remember { mutableStateOf(p.token) }; var chat by remember { mutableStateOf(p.chat) }
-    var bot by remember { mutableStateOf<String?>(null) }; var chTitle by remember { mutableStateOf<String?>(null) }
-    var connected by remember { mutableStateOf(false) }; var note by remember { mutableStateOf<String?>(null) }; var work by remember { mutableStateOf(false) }
     var granted by remember { mutableStateOf(hasAllFiles(c)) }
     var auto by remember { mutableStateOf(true) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = hasAllFiles(c) }
     LaunchedEffect(step, granted) { while (step == 2 && !granted) { delay(1000); granted = hasAllFiles(c) } }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
             repeat(4) { i -> Box(Modifier.height(5.dp).weight(1f).clip(RoundedCornerShape(3.dp)).background(if (i <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)) }
         }
         when (step) {
             0 -> {
-                Icon(Icons.Rounded.Cloud, null, Modifier.size(64.dp), MaterialTheme.colorScheme.primary)
-                Text("Vaultgram", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                Text("A full file manager for your phone, backed by a private Telegram cloud that you own.", style = MaterialTheme.typography.titleMedium)
+                HeroCard(inset = 0.dp) {
+                    Icon(Icons.Rounded.Cloud, null, Modifier.size(56.dp))
+                    Spacer(Modifier.height(20.dp))
+                    Text("Vaultgram", style = MaterialTheme.typography.displaySmall)
+                    Text("A full file manager for your phone, backed by a private Telegram cloud that you own.", style = MaterialTheme.typography.titleMedium)
+                }
                 listOf(
-                    "Browse every folder with tabs, search, archives and an editor",
-                    "Back up photos, videos and any file to your Telegram channel, any size",
-                    "Encrypt before upload so Telegram only sees unreadable data",
-                    "Private Vault, recycle bin, duplicate finder, Wi-Fi sharing and more"
-                ).forEach { Row { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary); Text("  $it") } }
+                    Icons.Rounded.FolderOpen to "Browse every folder with tabs, search, archives and an editor",
+                    Icons.Rounded.CloudUpload to "Back up photos, videos and any file to your Telegram channel, any size",
+                    Icons.Rounded.Shield to "Encrypt before upload so Telegram only sees unreadable data",
+                    Icons.Rounded.Lock to "Private Vault, recycle bin, duplicate finder, Wi-Fi sharing and more"
+                ).forEach { (ic, line) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBubble(ic, MaterialTheme.colorScheme.primary)
+                        Text(line, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Button({ step = 1 }, Modifier.fillMaxWidth().height(52.dp)) { Text("Get started") }
             }
             1 -> {
-                Text("Connect Telegram", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Vaultgram stores your files in a private channel that only you can open, using a bot you create. It takes about a minute.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("1. In Telegram, message @BotFather, send /newbot and copy the token.\n2. Create a private channel and add your bot as an admin.\n3. Post any message in that channel.", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(token, { token = it; bot = null; connected = false }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Bot token") })
-                if (bot != null) Text("Bot found: @$bot", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                OutlinedButton({
-                    scope.launch { work = true; note = null
-                        val b = withContext(Dispatchers.IO) { Tg.getMe(token) }
-                        bot = b; work = false
-                        if (b == null) note = "That token didn't work. Copy it again from @BotFather." else { p.token = token.trim(); note = "Now add the bot to your channel as admin, post a message there, then tap Find my channel." }
-                    }
-                }, Modifier.fillMaxWidth(), enabled = token.isNotBlank() && !work) { Text("Verify bot") }
-                if (bot != null) {
-                    OutlinedButton({
-                        scope.launch { work = true; note = null
-                            val r = withContext(Dispatchers.IO) { Tg.findChannel(token) }
-                            work = false
-                            if (r == null) note = "No channel found yet. Make sure the bot is an admin, post a message in the channel, and try again." else { chat = r.first; chTitle = r.second; note = "Found channel: ${r.second}" }
-                        }
-                    }, Modifier.fillMaxWidth(), enabled = !work) { Text("Find my channel") }
-                    OutlinedTextField(chat, { chat = it; connected = false }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Channel ID (starts with -100)") })
-                    Button({
-                        scope.launch { work = true; note = null
-                            val ok = withContext(Dispatchers.IO) { Tg.sendTest(token, chat) }
-                            work = false
-                            if (ok) { p.token = token.trim(); p.chat = chat.trim(); connected = true; note = "Connected. A test message was sent to your channel." } else note = "Couldn't post to that channel. Check the ID and that the bot is an admin."
-                        }
-                    }, Modifier.fillMaxWidth(), enabled = chat.isNotBlank() && !work) { Text("Send test message") }
-                }
-                if (work) LinearProgressIndicator(Modifier.fillMaxWidth())
-                note?.let { Text(it, color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
-                Text("Signing in with a phone number isn't available yet. The bot method keeps your files in a channel only you control.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Log in to Telegram", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Sign in with your own account. Vaultgram creates a private channel for your files that only you can open.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TelegramLogin()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton({ step = 2 }) { Text("Skip for now") }
                     Spacer(Modifier.weight(1f))
-                    Button({ step = 2 }, enabled = connected) { Text("Next") }
+                    Button({ step = 2 }, enabled = TgClient.step == TgStep.READY) { Text("Next") }
                 }
             }
             2 -> {
-                Icon(Icons.Rounded.FolderOpen, null, Modifier.size(56.dp), MaterialTheme.colorScheme.primary)
+                IconBubble(Icons.Rounded.FolderOpen, MaterialTheme.colorScheme.primary, 80.dp)
                 Text("Access to your files", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("The file manager needs access to all files to browse, copy, move and delete in any folder. Nothing leaves your phone unless you back it up.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (granted) Text("Access granted.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
@@ -138,11 +114,11 @@ import java.io.File
                 }
             }
             else -> {
-                Icon(Icons.Rounded.CheckCircle, null, Modifier.size(64.dp), MaterialTheme.colorScheme.primary)
+                IconBubble(Icons.Rounded.CheckCircle, MaterialTheme.colorScheme.primary, 80.dp)
                 Text("You're all set", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(if (connected || (p.token.isNotBlank() && p.chat.isNotBlank())) "Telegram cloud is connected." else "You can connect Telegram later in Settings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (TgClient.step == TgStep.READY) "Telegram cloud is connected." else "You can connect Telegram later in Settings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Back up new photos and videos automatically", Modifier.weight(1f)); Switch(auto, { auto = it }) }
-                Button({ if (auto && p.token.isNotBlank() && p.chat.isNotBlank()) { p.sp.edit().putBoolean("auto", true).apply(); autoBackup(c, true) }; onDone() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Open Vaultgram") }
+                Button({ if (auto && TgClient.step == TgStep.READY) { p.sp.edit().putBoolean("auto", true).apply(); autoBackup(c, true) }; onDone() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Open Vaultgram") }
             }
         }
     }

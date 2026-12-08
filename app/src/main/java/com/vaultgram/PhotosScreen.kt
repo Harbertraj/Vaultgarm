@@ -140,14 +140,14 @@ import java.util.*
             }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { FilterChip(view == "lib", { go("lib") }, { Text("Library") }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp)) }) }
-            item { FilterChip(view == "albums", { go("albums") }, { Text("Albums · ${albums.size}") }, leadingIcon = { Icon(Icons.Rounded.PhotoAlbum, null, Modifier.size(18.dp)) }) }
-            item { FilterChip(view == "fav", { go("fav") }, { Text("Favourites · ${all.count { it.key in fav }}") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp)) }) }
-            if (Build.VERSION.SDK_INT >= 30) item { FilterChip(view == "trash", { go("trash") }, { Text("Trash · ${bin.size}") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) }) }
+            item { VChip(view == "lib", { go("lib") }, { Text("Library") }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp)) }) }
+            item { VChip(view == "albums", { go("albums") }, { Text("Albums · ${albums.size}") }, leadingIcon = { Icon(Icons.Rounded.PhotoAlbum, null, Modifier.size(18.dp)) }) }
+            item { VChip(view == "fav", { go("fav") }, { Text("Favourites · ${all.count { it.key in fav }}") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp)) }) }
+            if (Build.VERSION.SDK_INT >= 30) item { VChip(view == "trash", { go("trash") }, { Text("Trash · ${bin.size}") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) }) }
         }
         if (view == "lib") LazyRow(Modifier.padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { FilterChip(folder == null, { folder = null }, { Text("All") }) }
-            items(folders) { f -> FilterChip(folder == f.key, { folder = f.key }, { Text("${f.key} · ${f.value}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
+            item { VChip(folder == null, { folder = null }, { Text("All") }) }
+            items(folders) { f -> VChip(folder == f.key, { folder = f.key }, { Text("${f.key} · ${f.value}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
         }
         if (view == "albums" && a != null) Row(Modifier.padding(horizontal = 8.dp)) {
             TextButton({ target = a; dlg = "renameAlbum" }) { Text("Rename") }
@@ -155,9 +155,9 @@ import java.util.*
         }
         Busy(busy)
         if (view == "albums" && a == null) {
-            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    Card(Modifier.fillMaxWidth().aspectRatio(1f).clickable { dlg = "newAlbum" }, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceVariant)) {
+                    Card(Modifier.fillMaxWidth().aspectRatio(1f).clickable { dlg = "newAlbum" }, shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
                             Icon(Icons.Rounded.CreateNewFolder, null, Modifier.size(40.dp), MaterialTheme.colorScheme.primary)
                             Text("New album", Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold)
@@ -169,7 +169,7 @@ import java.util.*
                     val cover = all.firstOrNull { it.key in keys }
                     val count = all.count { it.key in keys }
                     Box {
-                        Card(Modifier.fillMaxWidth().tapLong({ album = n }, { cardMenu = n }), shape = RoundedCornerShape(20.dp)) {
+                        Card(Modifier.fillMaxWidth().tapLong({ album = n }, { cardMenu = n }), shape = RoundedCornerShape(24.dp)) {
                             Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceVariant)) {
                                 if (cover != null) AsyncImage(cover.uri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 else Icon(Icons.Rounded.PhotoAlbum, null, Modifier.align(Alignment.Center).size(40.dp), MaterialTheme.colorScheme.primary)
@@ -187,15 +187,15 @@ import java.util.*
                 }
             }
         } else {
-            LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize().padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (view == "lib" && folder == null && sel.isEmpty() && memories.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
-                        Text("On this day", Modifier.padding(12.dp, 14.dp, 12.dp, 6.dp), fontWeight = FontWeight.SemiBold)
-                        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("On this day", Modifier.padding(8.dp, 10.dp, 8.dp, 10.dp), style = MaterialTheme.typography.titleMedium)
+                        LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(memories.take(30)) { (m, yrs) ->
-                                Box(Modifier.size(120.dp).clip(RoundedCornerShape(16.dp)).clickable { viewer = memories.map { it.first } to memories.indexOfFirst { it.first.key == m.key } }) {
+                                Box(Modifier.size(width = 132.dp, height = 176.dp).clip(RoundedCornerShape(22.dp)).clickable { viewer = memories.map { it.first } to memories.indexOfFirst { it.first.key == m.key } }) {
                                     AsyncImage(m.uri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    Text(if (yrs == 1) "1 year ago" else "$yrs years ago", Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(.5f)).padding(6.dp), Color.White, style = MaterialTheme.typography.labelMedium)
+                                    Text(if (yrs == 1) "1 year ago" else "$yrs years ago", Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.7f)))).padding(12.dp), Color.White, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
@@ -208,11 +208,15 @@ import java.util.*
                     }
                 }
                 if (pics.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(when (view) { "fav" -> "Tap the heart on a photo to add favourites."; "trash" -> "Trash is empty."; "albums" -> "This album is empty. Select photos and use Add to album."; else -> "No photos found." },
-                        Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    when (view) {
+                        "fav" -> EmptyState(Icons.Rounded.Favorite, "No favourites yet", "Tap the heart on a photo to add it here.")
+                        "trash" -> EmptyState(Icons.Rounded.Delete, "Trash is empty")
+                        "albums" -> EmptyState(Icons.Rounded.PhotoAlbum, "This album is empty", "Select photos and use Add to album.")
+                        else -> EmptyState(Icons.Rounded.PhotoLibrary, "No photos found", "Photos and videos on this phone show up here.")
+                    }
                 }
                 groups.forEach { (day, list) ->
-                    item(span = { GridItemSpan(maxLineSpan) }) { Text(day, Modifier.padding(12.dp, 14.dp, 12.dp, 6.dp), fontWeight = FontWeight.SemiBold) }
+                    item(span = { GridItemSpan(maxLineSpan) }) { Text(day, Modifier.padding(8.dp, 14.dp, 8.dp, 6.dp), style = MaterialTheme.typography.titleMedium) }
                     items(list, key = { it.key }) { m ->
                         Thumb(m, m.key in fav, m.key in done, m.key in sel,
                             { if (sel.isNotEmpty() || view == "trash") sel = if (m.key in sel) sel - m.key else sel + m.key else viewer = pics to pics.indexOf(m) },

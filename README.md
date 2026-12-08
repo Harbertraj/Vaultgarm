@@ -1,6 +1,16 @@
 # Vaultgram 2.0
-Open in Android Studio (Koala+), sync, run. In Settings paste your Telegram bot token + channel ID.
-Big files are split into 19 MB parts (bot API limits) and re-joined on download.
+Open in Android Studio (Koala+), sync, run. 
+## Telegram login (required before building)
+1. Sign in at https://my.telegram.org, open **API development tools** and create an app.
+2. Add these two lines to `local.properties` in the project root (never commit them):
+   ```
+   TG_API_ID=1234567
+   TG_API_HASH=your_api_hash
+   ```
+3. Build, then log in inside the app with your phone number, login code and two-step password if you have one.
+
+Files go to a private channel called "Vaultgram Storage". Files over 1.9 GB are split and re-joined on download.
+Files backed up earlier with a bot still download, as long as the app keeps its old data and the bot still exists.
 
 ## What's new in 2.0
 **Cloud tab**
@@ -31,8 +41,7 @@ Big files are split into 19 MB parts (bot API limits) and re-joined on download.
 - Moving an already-backed-up (unencrypted) photo to the Vault uploads a new encrypted copy; delete the old copy in Telegram if you want it gone.
 
 ## 3.0: file manager, Telegram setup, MiXplorer-class tools
-**First run**: a 4-step welcome wizard. Paste a bot token, the app verifies it, finds your channel automatically,
-sends a test message, then asks for file access. (Phone-number sign-in needs TDLib and is not included.)
+**First run**: a 4-step welcome wizard. Log in with your Telegram account, then allow file access.
 
 **Files tab is now a full file manager**
 - Browse all storage (internal + SD/USB), breadcrumbs, tabs, list/grid, sort, hidden files, bookmarks, recents, quick access.
@@ -53,5 +62,19 @@ sends a test message, then asks for file access. (Phone-number sign-in needs TDL
 - Cloud drives sign in through your browser and need *your own* app credentials (Dropbox app key, Google Drive desktop OAuth client ID + secret, OneDrive client ID). The in-app help text lists the exact steps. Redirect URI: `http://localhost:53682/`.
 - Root explorer only works on a rooted phone (it uses `su`).
 - SFTP does not check the server's host key.
-- Not included: phone-number Telegram sign-in (needs TDLib).
+## 4.1: MiXplorer-style one-tap selection
+Long-press any file or folder. A scrollable action bar appears at the bottom and every action is one tap, no nested menus:
+- **Copy, Cut, Copy to…, Move to…** (folder picker), Delete, Rename / Batch rename, Share
+- **Compress** to ZIP, TAR, TAR.GZ or 7Z; **Extract here** and **Extract to…** (ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ)
+- **Open with**, **Open as** (text, image, audio, video, PDF, archive, other app), **Set as** (wallpaper / contact photo)
+- **Properties** (with MD5 / SHA-1 / SHA-256), **Copy path**, **Copy name**, **Duplicate**, **Create link** (symlink)
+- **Home shortcut** (pins a folder to your launcher), **Bookmark**, **Hide from gallery** (.nomedia), **Hide / unhide**
+- **Permissions** (r/w/x), **Change date**, **Compare** two files, **Encrypt / Decrypt** (AES-256-GCM, uses your Settings passphrase, .vgenc files)
+- **To Telegram**, Delete forever, Secure delete
+
+Top selection bar: Select all, **Invert selection**, **Select by pattern** (`*.jpg, IMG_*`).
+Folder menu: **Go to path**, **Filter this folder**, type chips (Folders, Images, Videos, Audio, Documents, Archives, APKs), Refresh, **Folders first**, show/hide thumbnails and details, grid size.
+Pasting into a folder that has the same names asks **Keep both / Replace / Skip** (folders merge).
+- Permissions and symlinks may be refused by Android on shared storage. They work in app folders and on rooted phones.
+- Not included: dual-pane view, ringtone setting, audio tag editor, built-in terminal.
 This version has never been compiled. Build it in Android Studio and fix any errors it reports.

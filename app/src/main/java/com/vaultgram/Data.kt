@@ -12,8 +12,6 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.work.*
 import okhttp3.*
-import okhttp3.RequestBody.Companion.toRequestBody
-import okio.BufferedSink
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -106,7 +104,7 @@ object Tg {
         .readTimeout(5, TimeUnit.MINUTES).writeTimeout(5, TimeUnit.MINUTES)
         .retryOnConnectionFailure(false) // a silent retry would re-read an already consumed stream
         .build()
-    private const val CH = 19L * 1024 * 1024 // bot download limit is 20 MB, so big files are split into 19 MB parts
+    private const val CH = 1900L * 1024 * 1024 // a Telegram account accepts 2 GB per file, bigger ones are split
     private val urls = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun api(p: Prefs, m: String) = "https://api.telegram.org/bot${p.token}/$m"
 
@@ -114,40 +112,34 @@ object Tg {
     fun setupError(c: Context, vault: Boolean = false): String? {
         val p = Prefs(c)
         return when {
-            p.token.isBlank() || p.chat.isBlank() -> "Add your bot token and channel ID in Settings first"
+            !p.sp.getBoolean("tg_ok", false) -> "Log in to Telegram in Settings first"
             (vault || p.encOn) && p.encPass.length < 8 -> "Set an encryption passphrase (8+ characters) in Settings first"
             else -> null
         }
     }
 
-    /** Streams [ins] to Telegram in 19 MB parts. Returns (file ids, thumbnail id) or null on failure. */
-    private fun sendParts(p: Prefs, ins: InputStream, size: Long, name: String): Pair<JSONArray, String>? {
+    /** Sends [ins] through the signed-in account. Returns (file refs, thumbnail ref) or null on failure. */
+    private fun sendParts(c: Context, ins: InputStream, size: Long, name: String): Pair<JSONArray, String>? {
         val n = ((size + CH - 1) / CH).toInt()
-        val ids = JSONArray(); var th = ""
-        for (i in 0 until n) {
-            val len = minOf(CH, size - i * CH)
-            val body = object : RequestBody() {
-                override fun contentType(): MediaType? = null
-                override fun contentLength() = len
-                override fun writeTo(sink: BufferedSink) {
-                    val buf = ByteArray(65536); var left = len
-                    while (left > 0) { val r = ins.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (r < 0) break; sink.write(buf, 0, r); left -= r }
+        val refs = JSONArray()
+        val dir = File(c.cacheDir, "up/${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            val buf = ByteArray(65536)
+            for (i in 0 until n) {
+                var left = minOf(CH, size - i * CH)
+                val part = File(dir, if (n == 1) File(name).name else "${File(name).name}.part${"%03d".format(i)}")
+                part.outputStream().use { out ->
+                    while (left > 0) { val r = ins.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (r < 0) break; out.write(buf, 0, r); left -= r }
                 }
+                if (left > 0) return null // source ended early
+                val ref = TgClient.sendFile(part) ?: return null
+                part.delete()
+                refs.put(ref)
             }
-            val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("chat_id", p.chat)
-                .addFormDataPart("document", if (n == 1) name else "$name.part${"%03d".format(i)}", body).build()
-            val ok = http.newCall(Request.Builder().url(api(p, "sendDocument")).post(form).build()).execute().use { r ->
-                val j = JSONObject(r.body!!.string())
-                if (!j.optBoolean("ok")) false else {
-                    val d = j.getJSONObject("result").getJSONObject("document")
-                    ids.put(d.getString("file_id"))
-                    if (i == 0) th = d.optJSONObject("thumbnail")?.optString("file_id") ?: ""
-                    true
-                }
-            }
-            if (!ok) return null
+            return refs to refs.getString(0)
+        } finally {
+            dir.deleteRecursively()
         }
-        return ids to th
     }
 
     /**
@@ -157,7 +149,7 @@ object Tg {
      */
     fun upload(c: Context, m: Media, vault: Boolean = false): Boolean {
         val p = Prefs(c)
-        if (p.token.isBlank() || p.chat.isBlank() || m.size <= 0) return false
+        if (m.size <= 0 || !TgClient.awaitReady(c)) return false
         val enc = vault || (p.encOn && p.encPass.isNotBlank())
         if (enc && p.encPass.isBlank()) return false
         var tmp: File? = null
@@ -165,9 +157,9 @@ object Tg {
             val res: Pair<JSONArray, String>? = if (enc) {
                 val t = File.createTempFile("enc", ".bin", c.cacheDir); tmp = t
                 c.contentResolver.openInputStream(m.uri)!!.use { i -> t.outputStream().buffered().use { o -> Crypto.encrypt(i, o, p.encPass) } }
-                t.inputStream().use { sendParts(p, it, t.length(), "vg-${UUID.randomUUID().toString().take(8)}.enc") }
+                t.inputStream().use { sendParts(c, it, t.length(), "vg-${UUID.randomUUID().toString().take(8)}.enc") }
             } else {
-                c.contentResolver.openInputStream(m.uri)!!.use { sendParts(p, it, m.size, m.name) }
+                c.contentResolver.openInputStream(m.uri)!!.use { sendParts(c, it, m.size, m.name) }
             }
             if (res == null) return false
             Cloud.add(c, JSONObject().put("n", m.name).put("t", m.type).put("s", m.size).put("d", m.date)
@@ -182,9 +174,14 @@ object Tg {
         }
     }
 
-    fun fileUrl(c: Context, id: String): String? = urls[id] ?: try {
+    /** Image source for a thumbnail: a local path for account uploads, a bot URL for older ones. */
+    fun fileUrl(c: Context, id: String): String? =
+        if (id.startsWith("tg:")) { if (TgClient.awaitReady(c)) TgClient.thumbnail(id) else null } else botUrl(c, id)
+
+    /** Files backed up before account login can only be read with the bot that sent them. */
+    private fun botUrl(c: Context, id: String): String? = urls[id] ?: try {
         val p = Prefs(c)
-        val j = JSONObject(http.newCall(Request.Builder().url(api(p, "getFile?file_id=$id")).build()).execute().use { it.body!!.string() })
+        val j = JSONObject(http.newCall(Request.Builder().url("https://api.telegram.org/bot${p.token}/getFile?file_id=$id").build()).execute().use { it.body!!.string() })
         "https://api.telegram.org/file/bot${p.token}/${j.getJSONObject("result").getString("file_path")}".also { urls[id] = it }
     } catch (_: Exception) { null }
 
@@ -205,10 +202,15 @@ object Tg {
             tmp.outputStream().buffered().use { out ->
                 val a = o.getJSONArray("f")
                 for (i in 0 until a.length()) {
-                    val u = fileUrl(c, a.getString(i)) ?: throw Exception("url")
-                    http.newCall(Request.Builder().url(u).build()).execute().use { r ->
-                        if (!r.isSuccessful) throw Exception("http ${r.code}")
-                        r.body!!.byteStream().copyTo(out)
+                    val ref = a.getString(i)
+                    if (ref.startsWith("tg:")) {
+                        if (!TgClient.awaitReady(c) || !TgClient.download(ref) { f -> f.inputStream().use { it.copyTo(out) } }) throw Exception("telegram")
+                    } else {
+                        val u = botUrl(c, ref) ?: throw Exception("url")
+                        http.newCall(Request.Builder().url(u).build()).execute().use { r ->
+                            if (!r.isSuccessful) throw Exception("http ${r.code}")
+                            r.body!!.byteStream().copyTo(out)
+                        }
                     }
                 }
             }
@@ -259,47 +261,14 @@ object Tg {
     }
 
 
-    // ---- first-run setup helpers (bot API) ----
-    private fun getJson(url: String): JSONObject? = try {
-        JSONObject(http.newCall(Request.Builder().url(url).build()).execute().use { it.body!!.string() })
-    } catch (_: Exception) { null }
-
-    /** Bot username if the token is valid, else null. */
-    fun getMe(token: String): String? {
-        val j = getJson("https://api.telegram.org/bot${token.trim()}/getMe") ?: return null
-        return if (j.optBoolean("ok")) j.getJSONObject("result").optString("username") else null
-    }
-
-    /** Looks through recent bot updates for the channel the bot was added to. Returns (chatId, title). */
-    fun findChannel(token: String): Pair<String, String>? {
-        val j = getJson("https://api.telegram.org/bot${token.trim()}/getUpdates?limit=100") ?: return null
-        if (!j.optBoolean("ok")) return null
-        val a = j.optJSONArray("result") ?: return null
-        var found: Pair<String, String>? = null
-        for (i in 0 until a.length()) {
-            val u = a.getJSONObject(i)
-            val chat = u.optJSONObject("channel_post")?.optJSONObject("chat") ?: u.optJSONObject("my_chat_member")?.optJSONObject("chat")
-                ?: u.optJSONObject("message")?.optJSONObject("chat")
-            if (chat != null && chat.optString("type") in listOf("channel", "supergroup", "group")) found = chat.optLong("id").toString() to chat.optString("title")
-        }
-        return found
-    }
-
-    fun sendTest(token: String, chat: String): Boolean = try {
-        val body = FormBody.Builder().add("chat_id", chat.trim()).add("text", "Vaultgram is connected.").build()
-        http.newCall(Request.Builder().url("https://api.telegram.org/bot${token.trim()}/sendMessage").post(body).build()).execute().use { JSONObject(it.body!!.string()).optBoolean("ok") }
-    } catch (_: Exception) { false }
-
-    /** Sends the cloud index to the Telegram channel as a document (encrypted if a passphrase is set). */
+    /** Sends the cloud index to the storage channel as a document (encrypted if a passphrase is set). */
     fun sendIndex(c: Context): Boolean {
-        val p = Prefs(c)
-        if (p.token.isBlank() || p.chat.isBlank()) return false
-        return try {
-            val name = if (p.encPass.isBlank()) "vaultgram-index.json" else "vaultgram-index.json.enc"
-            val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("chat_id", p.chat)
-                .addFormDataPart("document", name, Cloud.exportBytes(c).toRequestBody()).build()
-            http.newCall(Request.Builder().url(api(p, "sendDocument")).post(form).build()).execute().use { JSONObject(it.body!!.string()).optBoolean("ok") }
-        } catch (_: Exception) { false }
+        if (!TgClient.awaitReady(c)) return false
+        val name = if (Prefs(c).encPass.isBlank()) "vaultgram-index.json" else "vaultgram-index.json.enc"
+        val file = File(c.cacheDir, name)
+        return try { file.writeBytes(Cloud.exportBytes(c)); TgClient.sendFile(file) != null }
+        catch (_: Exception) { false }
+        finally { file.delete() }
     }
 }
 

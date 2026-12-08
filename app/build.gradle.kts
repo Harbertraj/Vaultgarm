@@ -3,16 +3,24 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// Telegram API keys from https://my.telegram.org, read from local.properties (not committed)
+val local = java.util.Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+
 android {
     namespace = "com.vaultgram"
     compileSdk = 35
-    defaultConfig { applicationId = "com.vaultgram"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "4.0" }
-    buildFeatures { compose = true }
+    defaultConfig { applicationId = "com.vaultgram"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "4.0"
+        buildConfigField("int", "TG_API_ID", (local.getProperty("TG_API_ID") ?: "0").trim())
+        buildConfigField("String", "TG_API_HASH", "\"${(local.getProperty("TG_API_HASH") ?: "").trim()}\"")
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     packaging { resources { excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.kotlin_module", "META-INF/versions/**", "META-INF/MANIFEST.MF") } }
 }
 dependencies {
+    implementation("com.github.tdlibx:td:1.8.56")
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
