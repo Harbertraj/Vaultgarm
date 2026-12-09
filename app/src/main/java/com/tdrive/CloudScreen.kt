@@ -273,7 +273,7 @@ private val typeNames = listOf("Photo", "Video", "Music", "Document")
     val chips = rememberHideOnScroll(cur)
 
     Column(Modifier.nestedScroll(chips)) {
-        if (sel.isEmpty()) Header("Telegram Cloud", "${visible.size} files · ${size(visible.sumOf { it.optLong("s") })} · any size")
+        if (sel.isEmpty()) Header("Telegram Cloud", "${visible.size} files · ${size(visible.sumOf { it.optLong("s") })} · any size", chips.visible)
         else SelBar(sel.size, { sel = emptySet() }, { sel = shown.map { it.cid }.toSet() }) {
             if (cur == "#trash") {
                 IconButton({ setTrash(sel, false) }) { Icon(Icons.Rounded.Restore, "Restore") }

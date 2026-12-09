@@ -126,7 +126,7 @@ import java.util.*
                 view == "trash" -> "${bin.size} items · Android keeps them 30 days"
                 else -> "${pics.size} items"
             }
-            Header(title, sub)
+            Header(title, sub, chips.visible)
         } else SelBar(sel.size, { sel = emptySet() }, { sel = pics.map { it.key }.toSet() }) {
             if (view == "trash") {
                 IconButton({ requestMedia(chosen, 1) }) { Icon(Icons.Rounded.Restore, "Restore") }

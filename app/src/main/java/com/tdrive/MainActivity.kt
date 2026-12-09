@@ -16,6 +16,9 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -143,16 +146,15 @@ fun mediaRequest(c: Context, uris: List<Uri>, mode: Int): IntentSenderRequest? {
     if (backupScreen) BackupScreen { backupScreen = false; tick++ }
     var prev by remember { mutableIntStateOf(0) }            // tab to return to when leaving Settings
     var search by remember { mutableStateOf(false) }
-    fun go(i: Int) { if (i != 3) prev = i; tab = i; tick++; Dock.collapsed = false }
+    fun go(i: Int) { if (i != 3) prev = i; tab = i; tick++ }
     LaunchedEffect(Nav.tab) { Nav.tab?.let { go(it); Nav.tab = null } }
     BackHandler(enabled = tab == 3) { go(prev) }
     // lists reserve this much space at their end so the last row clears the floating bar
-    val dockPad = DOCK_HEIGHT + 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val dockScroll = remember { DockScroll() }
+    val dockPad = DOCK_HEIGHT + 18.dp + dockBottomInset()
     // a root Box sets no text colour of its own, so everything without a Surface fell back to black
     CompositionLocalProvider(LocalDockPad provides dockPad, LocalOpenSettings provides (if (tab != 3) ({ go(3) }) else null),
         LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).nestedScroll(dockScroll)) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             when (tab) { 0 -> Photos(tick); 1 -> Explorer(tick); 2 -> CloudTab(tick); else -> SettingsTab() }
             // soft fade under the floating bar so list text never fights with its icons
             val scrim by animateFloatAsState(if (Dock.gone) 0f else 1f, label = "dockScrim")
@@ -164,15 +166,24 @@ fun mediaRequest(c: Context, uris: List<Uri>, mode: Int): IntentSenderRequest? {
     if (search) GlobalSearch { search = false }
 }
 
-/** Screen title. The Settings gear sits at the top right, in a glass button. */
-@Composable fun Header(t: String, s: String) {
+/**
+ * Screen title. The Settings gear sits at the top right, in a glass button.
+ * [visible] false (list scrolled) folds the title away together with the chips, leaving only the status-bar inset, so the list gets the full view.
+ */
+@Composable fun Header(t: String, s: String, visible: Boolean = true) {
     val openSettings = LocalOpenSettings.current
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(t, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        AnimatedVisibility(visible,
+            enter = expandVertically(tween(240)) + fadeIn(tween(240)),
+            exit = shrinkVertically(tween(200)) + fadeOut(tween(120))) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (openSettings != null) GlassIconButton(Icons.Rounded.Settings, "Settings", Modifier.padding(start = 8.dp), onClick = openSettings)
+            }
         }
-        if (openSettings != null) GlassIconButton(Icons.Rounded.Settings, "Settings", Modifier.padding(start = 8.dp), onClick = openSettings)
     }
 }
 

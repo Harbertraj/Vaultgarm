@@ -411,7 +411,7 @@ fun mediaOf(f: File): Media {
         if (sel.isNotEmpty()) SelBar(sel.size, { sel = emptySet() }, { sel = shown.map { it.f.path }.toSet() }) {
             IconButton({ sel = shown.map { it.f.path }.toSet() - sel }) { Icon(Icons.Rounded.SwapHoriz, "Invert selection") }
             IconButton({ dlg = "pattern" }) { Icon(Icons.Rounded.FilterAlt, "Select by pattern") }
-        } else if (path.isEmpty()) Header("Files", "File manager · ${roots.size} storage")
+        } else if (path.isEmpty()) Header("Files", "File manager · ${roots.size} storage", chips.visible)
         else Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ up() }) { Icon(Icons.Rounded.ArrowBack, "Up") }
             val base = roots.firstOrNull { path.startsWith(it.second.path) }
