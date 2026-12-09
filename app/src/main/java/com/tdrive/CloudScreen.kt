@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.Manifest
 import android.content.Context
@@ -504,7 +504,7 @@ private val typeNames = listOf("Photo", "Video", "Music", "Document")
                     }
                 }, confirmButton = { TextButton({ dlg = null }) { Text("Close") } })
         }
-        "delForever" -> Confirm("Delete forever?", "${pending.size} item(s) are removed from Vaultgram. The copy stays in your Telegram channel; delete it there to remove it fully.", "Delete", {
+        "delForever" -> Confirm("Delete forever?", "${pending.size} item(s) are removed from TDrive. The copy stays in your Telegram channel; delete it there to remove it fully.", "Delete", {
             Cloud.remove(c, pending); pending = emptySet(); sel = emptySet(); dlg = null; ver++
         }, { dlg = null })
     }

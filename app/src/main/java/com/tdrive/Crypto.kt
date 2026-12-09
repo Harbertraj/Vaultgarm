@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import java.io.BufferedInputStream
 import java.io.DataInputStream
@@ -82,7 +82,7 @@ object Crypto {
     fun decrypt(ins: InputStream, out: OutputStream, pass: String) {
         val d = DataInputStream(BufferedInputStream(ins, 1 shl 16))
         val magic = ByteArray(4); d.readFully(magic)
-        require(magic.contentEquals(MAGIC)) { "not a Vaultgram encrypted file" }
+        require(magic.contentEquals(MAGIC)) { "not a TDrive encrypted file" }
         val salt = ByteArray(16); d.readFully(salt)
         val prefix = ByteArray(8); d.readFully(prefix)
         val key = key(pass, salt)

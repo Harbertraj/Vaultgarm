@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -217,7 +217,7 @@ object MixOps {
         return b
     }
 
-    /** Asks the launcher to pin a home-screen shortcut that opens this folder (or the folder of this file) in Vaultgram. */
+    /** Asks the launcher to pin a home-screen shortcut that opens this folder (or the folder of this file) in TDrive. */
     fun pinShortcut(c: Context, f: File): Boolean {
         if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(c)) return false
         val target = if (f.isDirectory) f.path else (f.parent ?: return false)

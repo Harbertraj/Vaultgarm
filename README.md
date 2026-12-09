@@ -1,4 +1,4 @@
-# Vaultgram 2.0
+# TDrive 2.0
 Open in Android Studio (Koala+), sync, run. 
 ## Telegram login (required before building)
 1. Sign in at https://my.telegram.org, open **API development tools** and create an app.
@@ -9,7 +9,7 @@ Open in Android Studio (Koala+), sync, run.
    ```
 3. Build, then log in inside the app with your phone number, login code and two-step password if you have one.
 
-Files go to a private channel called "Vaultgram Storage". Files over 1.9 GB are split and re-joined on download.
+Files go to a private channel called "TDrive Storage". Files over 1.9 GB are split and re-joined on download.
 Files backed up earlier with a bot still download, as long as the app keeps its old data and the bot still exists.
 
 ## What's new in 2.0
@@ -17,7 +17,7 @@ Files backed up earlier with a bot still download, as long as the app keeps its 
 - Your own folders: create, rename, delete, move files in/out (single or multi-select).
 - Favourites (star), Trash with restore / delete forever / empty (auto-purged after 30 days).
 - Sort: recently backed up, newest, oldest, largest, name. Long-press to multi-select.
-- Download restores files into Pictures/Movies/Music/Download `/Vaultgram` (Android 10+).
+- Download restores files into Pictures/Movies/Music/Download `/TDrive` (Android 10+).
 
 **Photos tab**
 - Library / Albums / Favourites / Trash views.

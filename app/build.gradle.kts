@@ -9,9 +9,9 @@ plugins {
 val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 
 android {
-    namespace = "com.vaultgram"
+    namespace = "com.tdrive"
     compileSdk = 35
-    defaultConfig { applicationId = "com.vaultgram"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "4.0"
+    defaultConfig { applicationId = "com.tdrive"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "4.0"
         buildConfigField("int", "TG_API_ID", (local.getProperty("TG_API_ID") ?: "0").trim())
         buildConfigField("String", "TG_API_HASH", "\"${(local.getProperty("TG_API_HASH") ?: "").trim()}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

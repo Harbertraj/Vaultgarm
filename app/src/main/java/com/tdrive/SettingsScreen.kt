@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.Manifest
 import android.content.Context
@@ -68,7 +68,7 @@ import java.util.*
     val imp = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val n = withContext(Dispatchers.IO) { try { Cloud.importBytes(c, c.contentResolver.openInputStream(uri)!!.use { it.readBytes() }) } catch (_: Exception) { -1 } }
-            toast(c, when { n >= 0 -> "Imported $n new files"; n == -2 -> "Enter your encryption passphrase first, then import again"; else -> "Not a valid Vaultgram index" })
+            toast(c, when { n >= 0 -> "Imported $n new files"; n == -2 -> "Enter your encryption passphrase first, then import again"; else -> "Not a valid TDrive index" })
             ver++
         }
     }
@@ -137,7 +137,7 @@ import java.util.*
 
             SectionCard("Backup of your file list", Icons.Rounded.Backup) {
                 Text("Your list of cloud files lives only on this phone. Keep a copy so a new phone can restore it (it is encrypted when a passphrase is set).", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton({ exp.launch(if (p.encPass.isBlank()) "vaultgram-index.json" else "vaultgram-index.json.enc") }, Modifier.fillMaxWidth()) { Text("Export index to a file") }
+                OutlinedButton({ exp.launch(if (p.encPass.isBlank()) "tdrive-index.json" else "tdrive-index.json.enc") }, Modifier.fillMaxWidth()) { Text("Export index to a file") }
                 OutlinedButton({ imp.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Import index from a file") }
                 OutlinedButton({
                     if (Tg.setupError(c) != null) toast(c, Tg.setupError(c)!!) else scope.launch {

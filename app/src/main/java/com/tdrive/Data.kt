@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.content.ContentResolver
 import android.content.ContentUris
@@ -232,10 +232,10 @@ object Tg {
         if (Build.VERSION.SDK_INT < 29) return null
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
         val (uri, dir) = when (type) {
-            0 -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "Pictures/Vaultgram"
-            1 -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "Movies/Vaultgram"
-            2 -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "Music/Vaultgram"
-            else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to "Download/Vaultgram"
+            0 -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "Pictures/TDrive"
+            1 -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "Movies/TDrive"
+            2 -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "Music/TDrive"
+            else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to "Download/TDrive"
         }
         val v = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, f.name)
@@ -263,7 +263,7 @@ object Tg {
     /** Sends the cloud index to the storage channel as a document (encrypted if a passphrase is set). */
     fun sendIndex(c: Context): Boolean {
         if (!TgClient.awaitReady(c)) return false
-        val name = if (Prefs(c).encPass.isBlank()) "vaultgram-index.json" else "vaultgram-index.json.enc"
+        val name = if (Prefs(c).encPass.isBlank()) "tdrive-index.json" else "tdrive-index.json.enc"
         val file = File(c.cacheDir, name)
         return try { file.writeBytes(Cloud.exportBytes(c)); TgClient.sendFile(file) != null }
         catch (_: Exception) { false }

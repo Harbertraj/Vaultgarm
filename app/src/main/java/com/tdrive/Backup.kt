@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -79,7 +79,7 @@ object BackupScan {
 
     /** Files restored by this app must not be uploaded again. */
     private fun restored(path: String) =
-        listOf("/Pictures/Vaultgram/", "/Movies/Vaultgram/", "/Music/Vaultgram/", "/Download/Vaultgram/").any { it in path }
+        listOf("/Pictures/TDrive/", "/Movies/TDrive/", "/Music/TDrive/", "/Download/TDrive/").any { it in path }
 
     private fun walk(root: File, hidden: Boolean) = root.walkTopDown()
         .onEnter { d -> (hidden || d == root || !d.name.startsWith(".")) && !d.path.endsWith("/Android/data") && !d.path.endsWith("/Android/obb") }

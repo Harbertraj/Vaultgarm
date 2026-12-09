@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.content.Context
 import androidx.compose.runtime.*
@@ -153,7 +153,7 @@ object Cloud {
         }
     }
 
-    /** Only the name shown in Vaultgram changes. The first original name is kept in "on" so "free up space" still matches. */
+    /** Only the name shown in TDrive changes. The first original name is kept in "on" so "free up space" still matches. */
     fun renameFile(c: Context, id: String, newName: String): Boolean {
         val n = newName.trim()
         if (n.isEmpty() || n.length > 120 || '/' in n) return false
@@ -165,7 +165,7 @@ object Cloud {
     /** Index + folders as JSON bytes; AES-GCM encrypted when an encryption passphrase is set. */
     fun exportBytes(c: Context): ByteArray {
         val p = Prefs(c)
-        val raw = JSONObject().put("app", "vaultgram").put("v", 2).put("index", p.index).put("folders", p.cfolders)
+        val raw = JSONObject().put("app", "tdrive").put("v", 2).put("index", p.index).put("folders", p.cfolders)
             .toString().toByteArray()
         if (p.encPass.isBlank()) return raw
         val out = ByteArrayOutputStream()
@@ -182,7 +182,7 @@ object Cloud {
                 ByteArrayOutputStream().also { Crypto.decrypt(ByteArrayInputStream(data), it, p.encPass) }.toByteArray()
             } else data
             val j = JSONObject(String(raw))
-            if (j.optString("app") != "vaultgram") return -1
+            if (j.optString("app") != "tdrive") return -1
             return synchronized(lock) {
                 val a = p.index; val have = HashSet<String>()
                 for (i in 0 until a.length()) have += firstId(a.getJSONObject(i))

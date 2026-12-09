@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.Manifest
 import android.content.Context
@@ -244,10 +244,10 @@ class AppRow(val label: String, val pkg: String, val ver: String, val apk: File,
                                 menu = null
                                 scope.launch {
                                     val dst = withContext(Dispatchers.IO) { try {
-                                        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Vaultgram APKs").apply { mkdirs() }
+                                        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "TDrive APKs").apply { mkdirs() }
                                         FileOps.unique(dir, "${a.label.replace(Regex("[^A-Za-z0-9 ._-]"), "")}_${a.ver}.apk").also { a.apk.copyTo(it, overwrite = true) }
                                     } catch (_: Exception) { null } }
-                                    toast(c, if (dst != null) "Saved to Download/Vaultgram APKs" else "Backup failed")
+                                    toast(c, if (dst != null) "Saved to Download/TDrive APKs" else "Backup failed")
                                 }
                             })
                             DropdownMenuItem({ Text("App info") }, { menu = null; c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}"))) })
@@ -463,10 +463,10 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
                                     scope.launch {
                                         busy = "Downloading ${it.name}…"
                                         val dst = withContext(Dispatchers.IO) { try {
-                                            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Vaultgram").apply { mkdirs() }
+                                            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "TDrive").apply { mkdirs() }
                                             FileOps.unique(dir, it.name).also { f -> f.outputStream().buffered().use { o -> remote.download(it.path, o) } }
                                         } catch (_: Exception) { null } }
-                                        busy = null; toast(c, if (dst != null) "Saved to Download/Vaultgram" else "Download failed")
+                                        busy = null; toast(c, if (dst != null) "Saved to Download/TDrive" else "Download failed")
                                     }
                                 })
                                 DropdownMenuItem({ Text("Rename") }, { menu = null; renaming = it }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })

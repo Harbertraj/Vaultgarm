@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,7 +62,7 @@ import kotlinx.coroutines.*
                         if (TgClient.account.isNotBlank()) Text(TgClient.account, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (TgClient.storageReady) Text("Files go to your private channel \"Vaultgram Storage\" or the channel you used before.", style = MaterialTheme.typography.bodyMedium)
+                if (TgClient.storageReady) Text("Files go to your private channel \"TDrive Storage\" or the channel you used before.", style = MaterialTheme.typography.bodyMedium)
                 else OutlinedButton({ scope.launch(Dispatchers.IO) { TgClient.storageChat() } }, Modifier.fillMaxWidth()) { Text("Set up storage channel") }
                 TextButton({ TgClient.logOut() }) { Text("Log out") }
             }

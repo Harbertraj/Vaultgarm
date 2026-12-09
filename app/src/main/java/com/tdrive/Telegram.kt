@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.content.Context
 import android.os.Build
@@ -16,7 +16,7 @@ enum class TgStep { LOADING, PHONE, CODE, PASSWORD, EMAIL, EMAIL_CODE, READY, UN
 
 /** Signs in with the user's own Telegram account (TDLib) and moves files through it. */
 object TgClient {
-    private const val STORAGE_TITLE = "Vaultgram Storage"
+    private const val STORAGE_TITLE = "TDrive Storage"
 
     var step by mutableStateOf(TgStep.LOADING); private set
     var busy by mutableStateOf(false); private set
@@ -135,7 +135,7 @@ object TgClient {
         if (saved != null && ask(TdApi.GetChat(saved)) != null && canStore(saved)) { storageReady = true; return saved }
         val found = (ask(TdApi.SearchChats(STORAGE_TITLE, 20)) as? TdApi.Chats)?.chatIds?.firstOrNull { canStore(it) }
         val id = found ?: (ask(TdApi.CreateNewSupergroupChat().apply {
-            title = STORAGE_TITLE; isChannel = true; description = "Files backed up by Vaultgram. Do not delete."
+            title = STORAGE_TITLE; isChannel = true; description = "Files backed up by TDrive. Do not delete."
         }) as? TdApi.Chat)?.id
         if (id == null) { error = "Couldn't create the storage channel. Check your connection and try again."; return 0L }
         p.chat = id.toString(); storageReady = true

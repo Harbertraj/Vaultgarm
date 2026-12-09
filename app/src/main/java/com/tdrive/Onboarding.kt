@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.Manifest
 import android.content.Context
@@ -73,7 +73,7 @@ import java.io.File
                 HeroCard(inset = 0.dp) {
                     Icon(Icons.Rounded.Cloud, null, Modifier.size(56.dp))
                     Spacer(Modifier.height(20.dp))
-                    Text("Vaultgram", style = MaterialTheme.typography.displaySmall)
+                    Text("TDrive", style = MaterialTheme.typography.displaySmall)
                     Text("A full file manager for your phone, backed by a private Telegram cloud that you own.",
                         Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 26.sp))
                 }
@@ -99,7 +99,7 @@ import java.io.File
             }
             1 -> {
                 Text("Log in to Telegram", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Sign in with your own account. Vaultgram creates a private channel for your files that only you can open.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Sign in with your own account. TDrive creates a private channel for your files that only you can open.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TelegramLogin()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton({ step = 2 }) { Text("Skip for now") }
@@ -129,8 +129,8 @@ import java.io.File
                 Text("Do you want to back up your files? Nothing is uploaded until you choose. You can change this later in Settings.")
                 if (TgClient.step == TgStep.READY) {
                     Button({ backup = true }, Modifier.fillMaxWidth().height(52.dp)) { Text("Choose what to back up") }
-                    OutlinedButton({ BackupConfig(c).asked = true; onDone() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Open Vaultgram") }
-                } else Button({ onDone() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Open Vaultgram") }
+                    OutlinedButton({ BackupConfig(c).asked = true; onDone() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Open TDrive") }
+                } else Button({ onDone() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Open TDrive") }
             }
         }
     }

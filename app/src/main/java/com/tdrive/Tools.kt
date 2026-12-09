@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.content.Context
 import android.net.Uri
@@ -493,7 +493,7 @@ class FtpRemote(private val host: String, private val port: Int, private val use
         if (!ftp.isConnected) {
             ftp.connectTimeout = 20000
             ftp.connect(host, port)
-            if (!ftp.login(user.ifEmpty { "anonymous" }, pass.ifEmpty { "vaultgram@" })) throw Exception("login failed")
+            if (!ftp.login(user.ifEmpty { "anonymous" }, pass.ifEmpty { "tdrive@" })) throw Exception("login failed")
             ftp.enterLocalPassiveMode(); ftp.setFileType(FTP.BINARY_FILE_TYPE)
         }
         return ftp

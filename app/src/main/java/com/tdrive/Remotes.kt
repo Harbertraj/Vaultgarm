@@ -1,4 +1,4 @@
-package com.vaultgram
+package com.tdrive
 
 import android.content.Context
 import android.content.Intent
@@ -204,7 +204,7 @@ object OAuth {
             s.use {
                 val line = it.getInputStream().bufferedReader().readLine() ?: ""
                 val q = Uri.parse("http://localhost" + line.split(" ").getOrElse(1) { "/" })
-                it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<html><body style='font-family:sans-serif;padding:24px'><h3>Vaultgram is connected.</h3>You can close this tab and return to the app.</body></html>".toByteArray())
+                it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<html><body style='font-family:sans-serif;padding:24px'><h3>TDrive is connected.</h3>You can close this tab and return to the app.</body></html>".toByteArray())
                 if (q.getQueryParameter("state") == state) code = q.getQueryParameter("code")
             }
             val cd = code ?: return null
@@ -365,7 +365,7 @@ class SimpleFtpServer(private val root: File, val port: Int, val user: String, v
     fun stop() { try { server?.close() } catch (_: Exception) {}; server = null }
     val running get() = server?.isClosed == false
 
-    private fun listing(f: File) = "${if (f.isDirectory) "d" else "-"}rwxr-xr-x 1 vaultgram vaultgram ${f.length()} ${fmt.format(Date(f.lastModified()))} ${f.name}\r\n"
+    private fun listing(f: File) = "${if (f.isDirectory) "d" else "-"}rwxr-xr-x 1 tdrive tdrive ${f.length()} ${fmt.format(Date(f.lastModified()))} ${f.name}\r\n"
 
     private fun session(sock: Socket) {
         sock.use {
@@ -383,7 +383,7 @@ class SimpleFtpServer(private val root: File, val port: Int, val user: String, v
                     val ps = pasv ?: return null; pasv = null
                     return try { ps.soTimeout = 15000; ps.accept() } catch (_: Exception) { null } finally { try { ps.close() } catch (_: Exception) {} }
                 }
-                say("220 Vaultgram FTP ready")
+                say("220 TDrive FTP ready")
                 while (true) {
                     val line = rd.readLine() ?: break
                     val cmd = line.substringBefore(' ').uppercase(); val arg = line.substringAfter(' ', "").trim()
