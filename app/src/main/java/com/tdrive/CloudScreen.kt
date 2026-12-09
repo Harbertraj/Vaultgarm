@@ -145,6 +145,9 @@ private val typeNames = listOf("Photo", "Video", "Music", "Document")
     var dlg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var backup by remember { mutableStateOf(false) }
+    var pickerOpen by remember { mutableStateOf(false) }
+    // the global search sends people here with a search text
+    LaunchedEffect(Nav.cloudQuery) { Nav.cloudQuery?.let { q = it; f = null; sel = emptySet(); Nav.cloudQuery = null } }
 
     val entries = remember(tick, ver) { Cloud.entries(c) }
     val allFolders = remember(tick, ver) { Cloud.folders(c) }
@@ -240,21 +243,25 @@ private val typeNames = listOf("Photo", "Video", "Music", "Document")
             else { if (files.size < list.size) toast(c, "${files.size} of ${list.size} could be shared"); shareFiles(c, files) }
         }
     }
-    fun uploadFiles(uris: List<Uri>, folder: String) {
+    /** Uploads what the in-app picker returned. Picked folders keep their structure: each sub-folder is created in the cloud under [folder]. */
+    fun uploadPicked(items: List<Picked>, folder: String) {
         val err = Tg.setupError(c)
         if (err != null) { toast(c, err); return }
         scope.launch {
             var ok = 0
-            for ((i, u) in uris.withIndex()) {
-                busy = "Uploading ${i + 1}/${uris.size}"
-                val m = withContext(Dispatchers.IO) { BackupScan.picked(c, u) }
-                if (m != null && withContext(Dispatchers.IO) { Tg.upload(c, m, false, folder) }) ok++
+            for ((i, p) in items.withIndex()) {
+                busy = "Uploading ${i + 1}/${items.size}"
+                val ok1 = withContext(Dispatchers.IO) {
+                    val path = joinPath(folder, p.folder)
+                    val target = if (path.isEmpty()) "" else ensureCloudFolder(c, path)
+                    Tg.upload(c, p.media, false, target)
+                }
+                if (ok1) ok++
             }
             busy = null; ver++
-            toast(c, if (ok == uris.size) "$ok file(s) uploaded" else "$ok of ${uris.size} uploaded. Check connection and file access")
+            toast(c, if (ok == items.size) "$ok file(s) uploaded" else "$ok of ${items.size} uploaded. Check connection and file access")
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) uploadFiles(uris, uploadTo) }
 
     BackHandler(enabled = sel.isNotEmpty()) { sel = emptySet() }
     // back goes up one folder, then to "All"
@@ -303,7 +310,7 @@ private val typeNames = listOf("Photo", "Video", "Music", "Document")
                 items(devFolders) { e -> VChip(cur == "d:${e.key}", { f = "d:${e.key}"; sel = emptySet() }, { Text("${e.key} · ${e.value}") }, leadingIcon = { Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(18.dp)) }) }
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp + LocalDockPad.current)) {
             item {
                 if (sel.isEmpty()) HeroCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -344,7 +351,7 @@ private val typeNames = listOf("Photo", "Video", "Music", "Document")
                 val tools = sel.isEmpty() && (cur == null || inFolder)
                 if (tools || (sel.isEmpty() && typeF >= 0)) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (tools) {
-                        AssistChip({ uploadTo = curPath; picker.launch(arrayOf("*/*")) }, { Text(if (inFolder) "Upload here" else "Upload files") }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp)) })
+                        AssistChip({ uploadTo = curPath; pickerOpen = true }, { Text(if (inFolder) "Upload here" else "Upload files") }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp)) })
                         AssistChip({ dlg = "newFolder" }, { Text(if (inFolder) "New subfolder" else "New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, Modifier.size(18.dp)) })
                         if (inFolder) {
                             AssistChip({ target = curPath; dlg = "renameFolder" }, { Text("Rename") }, leadingIcon = { Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp)) })
@@ -433,6 +440,10 @@ private val typeNames = listOf("Photo", "Video", "Music", "Document")
     }
 
     if (backup) BackupScreen { backup = false; ver++ }
+    if (pickerOpen) FilePicker(
+        title = if (uploadTo.isEmpty()) "Upload to Cloud" else "Upload to ${Cloud.leafOf(uploadTo)}",
+        onClose = { pickerOpen = false }
+    ) { items -> pickerOpen = false; uploadPicked(items, uploadTo) }
 
     when (dlg) {
         "newFolder", "newFolderMove" -> {

@@ -499,7 +499,7 @@ fun mediaOf(f: File): Media {
                     Triple("recycle", "Recycle bin", Icons.Rounded.Delete), Triple("share", "Wi-Fi share", Icons.Rounded.Wifi),
                     Triple("net", "Network drives", Icons.Rounded.Dns), Triple("ftpd", "FTP server", Icons.Rounded.Upload),
                     Triple("cleaner", "Free up space", Icons.Rounded.CleaningServices))
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDockPad.current)) {
                     items(roots) { (name, f) ->
                         val st = remember(f) { try { StatFs(f.path) } catch (_: Exception) { null } }
                         val total = st?.totalBytes ?: 0L; val used = total - (st?.availableBytes ?: 0L)
@@ -548,7 +548,7 @@ fun mediaOf(f: File): Media {
             } else if (shown.isEmpty()) {
                 EmptyState(Icons.Rounded.FolderOpen, if (listing.isEmpty()) "This folder is empty" else "Nothing matches the filter")
             } else if (grid) {
-                LazyVerticalGrid(GridCells.Adaptive(gridDp.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyVerticalGrid(GridCells.Adaptive(gridDp.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp + LocalDockPad.current), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(shown, key = { it.f.path }) { it ->
                         val picked = it.f.path in sel
                         Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (picked) MaterialTheme.colorScheme.primary.copy(.18f) else Color.Transparent).padding(6.dp)
@@ -560,7 +560,7 @@ fun mediaOf(f: File): Media {
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp + LocalDockPad.current)) {
                     items(shown, key = { it.f.path }) { it ->
                         val picked = it.f.path in sel
                         VRow(modifier = Modifier.tapLong({ if (sel.isNotEmpty()) sel = if (picked) sel - it.f.path else sel + it.f.path else if (it.dir) go(it.f.path) else openFile(it.f) }, { sel = sel + it.f.path }),
@@ -593,6 +593,9 @@ fun mediaOf(f: File): Media {
                 Button({ paste() }) { Text("Paste here") }
             }
         }
+        // the floating bar steps aside while this screen shows its own bottom bar
+        val hideDock = clip != null || (sel.isNotEmpty() && selFiles.isNotEmpty())
+        DisposableEffect(hideDock) { Dock.hidden = hideDock; onDispose { Dock.hidden = false } }
         if (sel.isNotEmpty() && selFiles.isNotEmpty()) MixActionBar(mixActions(selFiles, bookmarks)) { act(it) }
     }
 

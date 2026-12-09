@@ -78,6 +78,29 @@ object Repo {
         return out
     }
 
+    /**
+     * Photos and videos together, newest first. Reads Android's combined file table and also the separate photo and video tables,
+     * so videos show up even if one of the two ways fails on a phone.
+     */
+    fun loadVisual(c: Context): List<Media> {
+        val out = LinkedHashMap<String, Media>()
+        try {
+            val files = MediaStore.Files.getContentUri("external")
+            val fcols = arrayOf("_id", "_display_name", "_size", "date_added", "bucket_display_name", "media_type")
+            c.contentResolver.query(files, fcols, "media_type IN (1,3)", null, "date_added DESC")?.use { q ->
+                while (q.moveToNext()) {
+                    val id = q.getLong(0)
+                    val type = if (q.getInt(5) == 3) 1 else 0
+                    val base = if (type == 1) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    val m = Media(id, ContentUris.withAppendedId(base, id), q.getString(1) ?: "file", type, q.getLong(2), q.getLong(3) * 1000, q.getString(4) ?: "Other")
+                    out[m.key] = m
+                }
+            }
+        } catch (_: Exception) {}
+        for (m in load(c, 0) + load(c, 1)) out.putIfAbsent(m.key, m)
+        return out.values.sortedByDescending { it.date }
+    }
+
     /** Photos & videos currently in Android's trash (Android 11+). */
     fun loadTrashed(c: Context): List<Media> {
         if (Build.VERSION.SDK_INT < 30) return emptyList()

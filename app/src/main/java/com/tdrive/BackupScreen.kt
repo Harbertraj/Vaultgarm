@@ -80,16 +80,14 @@ private val kindIcons = listOf(Icons.Rounded.Image, Icons.Rounded.Videocam, Icon
 
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun askNotify() { if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS) }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) {
-            val err = Tg.setupError(c)
-            if (err != null) toast(c, err) else {
-                uris.forEach { try { c.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {} }
-                cfg.queue = cfg.queue + uris.map { it.toString() }
-                backupQueue(c)
-                toast(c, "${uris.size} file(s) queued")
-            }
-        }
+    var pickFiles by remember { mutableStateOf(false) }
+    /** Files chosen in the in-app picker are queued and uploaded in the background, one by one. */
+    fun queuePicked(items: List<Picked>) {
+        val err = Tg.setupError(c)
+        if (err != null) { toast(c, err); return }
+        cfg.queue = cfg.queue + items.map { it.media.uri.toString() }
+        backupQueue(c)
+        toast(c, "${items.size} file(s) queued")
     }
 
     fun reschedule() { scheduleAuto(c); changed++ }
@@ -194,7 +192,7 @@ private val kindIcons = listOf(Icons.Rounded.Image, Icons.Rounded.Videocam, Icon
                 OutlinedButton({ if (granted) pickFolder = true else toast(c, "Allow “All files access” from the Files tab first") }, Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.CreateNewFolder, null); Text("  Add a folder")
                 }
-                OutlinedButton({ files.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) {
+                OutlinedButton({ pickFiles = true }, Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.UploadFile, null); Text("  Pick files and upload")
                 }
             }
@@ -213,6 +211,7 @@ private val kindIcons = listOf(Icons.Rounded.Image, Icons.Rounded.Videocam, Icon
         }
     }
 
+    if (pickFiles) FilePicker(title = "Pick files to back up", actionLabel = "Back up", onClose = { pickFiles = false }) { items -> pickFiles = false; queuePicked(items) }
     if (pickFolder) FolderPicker("Back up folder", "", storageRoots(c), { dir ->
         pickFolder = false; folders = folders + dir.path; cfg.folders = folders; changed++
     }, { pickFolder = false })

@@ -41,6 +41,8 @@ import java.util.Locale
 object Nav {
     var path by mutableStateOf<String?>(null)
     var tab by mutableStateOf<Int?>(null)
+    /** Set by the global search: the Cloud tab opens with this text in its search box. */
+    var cloudQuery by mutableStateOf<String?>(null)
 }
 
 // ------------------------------------------------------------------ extra file operations (MiXplorer-style)

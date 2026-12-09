@@ -121,7 +121,8 @@ object BackupScan {
 
     /** A file chosen with the system file picker. */
     fun picked(c: Context, uri: Uri): Media? = try {
-        c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { q ->
+        if (uri.scheme == "file") uri.path?.let { File(it) }?.takeIf { it.isFile && it.length() > 0 }?.let { mediaOf(it) }
+        else c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { q ->
             if (!q.moveToFirst()) null else {
                 val name = q.getString(0) ?: "file"
                 val len = q.getLong(1)

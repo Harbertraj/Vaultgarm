@@ -64,7 +64,8 @@ import java.util.*
     var more by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
 
-    val all = remember(tick, rl) { (Repo.load(c, 0) + Repo.load(c, 1)).sortedByDescending { it.date } }
+    var kind by remember { mutableIntStateOf(-1) }            // -1 photos and videos, 0 photos only, 1 videos only
+    val all = remember(tick, rl) { Repo.loadVisual(c) }
     val bin = remember(tick, rl) { Repo.loadTrashed(c) }
     val done = remember(tick, ver) { Prefs(c).backed() }
     val fav = remember(ver) { Favs.keys(c) }
@@ -76,7 +77,7 @@ import java.util.*
         view == "trash" -> bin
         view == "albums" && a != null -> all.filter { it.key in (albums[a] ?: emptySet()) }
         view == "albums" -> emptyList()
-        else -> all.filter { folder == null || it.folder == folder }
+        else -> all.filter { (folder == null || it.folder == folder) && (kind < 0 || it.type == kind) }
     }
     val chosen = pics.filter { it.key in sel }
     val memories = remember(all) {
@@ -118,7 +119,7 @@ import java.util.*
         if (sel.isEmpty()) {
             val title = when { view == "albums" -> a ?: "Albums"; view == "fav" -> "Favourites"; view == "trash" -> "Trash"; else -> "Photos" }
             val sub = when {
-                view == "lib" -> "${all.size} items · ${all.count { it.key in done }} backed up to Telegram"
+                view == "lib" -> "${all.count { it.type == 0 }} photos · ${all.count { it.type == 1 }} videos · ${all.count { it.key in done }} backed up"
                 view == "albums" && a == null -> "${albums.size} albums · long-press to edit"
                 view == "trash" -> "${bin.size} items · Android keeps them 30 days"
                 else -> "${pics.size} items"
@@ -150,7 +151,12 @@ import java.util.*
                 if (Build.VERSION.SDK_INT >= 30) item { VChip(view == "trash", { go("trash") }, { Text("Trash · ${bin.size}") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) }) }
             }
             if (view == "lib") LazyRow(Modifier.padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { VChip(folder == null, { folder = null }, { Text("All") }) }
+                item { VChip(kind < 0, { kind = -1 }, { Text("Photos & videos") }) }
+                item { VChip(kind == 0, { kind = 0 }, { Text("Photos · ${all.count { it.type == 0 }}") }, leadingIcon = { Icon(Icons.Rounded.Image, null, Modifier.size(18.dp)) }) }
+                item { VChip(kind == 1, { kind = 1 }, { Text("Videos · ${all.count { it.type == 1 }}") }, leadingIcon = { Icon(Icons.Rounded.Videocam, null, Modifier.size(18.dp)) }) }
+            }
+            if (view == "lib") LazyRow(Modifier.padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { VChip(folder == null, { folder = null }, { Text("All folders") }) }
                 items(folders) { f -> VChip(folder == f.key, { folder = f.key }, { Text("${f.key} · ${f.value}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
             }
         }
@@ -160,7 +166,7 @@ import java.util.*
         }
         Busy(busy)
         if (view == "albums" && a == null) {
-            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalDockPad.current), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Card(Modifier.fillMaxWidth().aspectRatio(1f).clickable { dlg = "newAlbum" }, shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -192,7 +198,7 @@ import java.util.*
                 }
             }
         } else {
-            LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize().padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize().padding(top = 6.dp), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = LocalDockPad.current), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (view == "lib" && folder == null && sel.isEmpty() && memories.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         Text("On this day", Modifier.padding(8.dp, 10.dp, 8.dp, 10.dp), style = MaterialTheme.typography.titleMedium)

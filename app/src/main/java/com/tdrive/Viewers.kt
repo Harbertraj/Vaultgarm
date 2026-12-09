@@ -13,6 +13,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -37,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -63,19 +69,34 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 
-@Composable fun FullDialog(title: String, onClose: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, content: @Composable () -> Unit) {
+/**
+ * Full-screen page: a round glass back button and the title on top. Actions that belong to the file go in [bottom],
+ * shown as one glass bar like the photo viewer. [actions] still adds buttons at the top right.
+ */
+@Composable fun FullDialog(title: String, onClose: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable RowScope.() -> Unit)? = null, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose) { Icon(Icons.Rounded.ArrowBack, "Back") }
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassIconButton(Icons.Rounded.ArrowBack, "Back", onClick = onClose)
+                    Text(title, Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     actions()
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) { content() }
+                Box(Modifier.weight(1f).fillMaxWidth().then(if (bottom == null) Modifier.navigationBarsPadding() else Modifier)) { content() }
+                if (bottom != null) Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp), Alignment.Center) { GlassBar(content = bottom) }
             }
         }
     }
+}
+
+/** Share, open in another app and details for a file on the phone. Goes inside the bottom bar of [FullDialog]. */
+@Composable fun FileActions(file: File) {
+    val c = LocalContext.current
+    var props by remember { mutableStateOf(false) }
+    GlassAction(Icons.Rounded.Share, "Share") { shareFiles(c, listOf(file)) }
+    GlassAction(Icons.Rounded.OpenInNew, "Open with") { openExternal(c, file) }
+    GlassAction(Icons.Rounded.Info, "Details") { props = true }
+    if (props) PropsDialog(listOf(file)) { props = false }
 }
 
 @Composable fun TextEditor(file: File, onClose: () -> Unit) {
@@ -103,9 +124,10 @@ import java.io.File
         if (i < 0) i = tv.text.indexOf(find, 0, true)
         if (i >= 0) tv = tv.copy(selection = TextRange(i, i + find.length)) else toast(c, "Not found")
     }
-    FullDialog((if (dirty) "• " else "") + file.name, { if (dirty) askClose = true else onClose() }, {
-        IconButton({ showFind = !showFind }) { Icon(Icons.Rounded.Search, "Find") }
-        IconButton({ save() }, enabled = dirty) { Icon(Icons.Rounded.Save, "Save") }
+    FullDialog((if (dirty) "• " else "") + file.name, { if (dirty) askClose = true else onClose() }, bottom = {
+        GlassAction(Icons.Rounded.Search, "Find") { showFind = !showFind }
+        GlassAction(Icons.Rounded.Save, "Save", enabled = dirty) { save() }
+        FileActions(file)
     }) {
         Column(Modifier.fillMaxSize()) {
             if (showFind) Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -138,7 +160,7 @@ private fun renderPdfPage(r: PdfRenderer, i: Int): Bitmap? = try {
 @Composable fun PdfViewer(file: File, onClose: () -> Unit) {
     val renderer = remember(file) { try { PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)) } catch (_: Exception) { null } }
     DisposableEffect(renderer) { onDispose { try { renderer?.close() } catch (_: Exception) {} } }
-    FullDialog(file.name, onClose) {
+    FullDialog(file.name, onClose, bottom = { FileActions(file) }) {
         if (renderer == null) Text("Can't open this PDF.", Modifier.padding(24.dp))
         else LazyColumn(Modifier.fillMaxSize().background(Color(0xFF30343C)), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(8.dp)) {
             items(renderer.pageCount) { i ->
@@ -158,7 +180,7 @@ private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(
     var playing by remember { mutableStateOf(false) }; var pos by remember { mutableIntStateOf(0) }
     DisposableEffect(mp) { onDispose { try { mp?.release() } catch (_: Exception) {} } }
     LaunchedEffect(playing) { while (playing && mp != null) { pos = mp.currentPosition; if (!mp.isPlaying) playing = false; delay(300) } }
-    FullDialog(file.name, onClose) {
+    FullDialog(file.name, onClose, bottom = { FileActions(file) }) {
         if (mp == null) Text("Can't play this file.", Modifier.padding(24.dp))
         else Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Box(Modifier.size(220.dp).clip(RoundedCornerShape(36.dp)).background(heroBrush()), Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, Modifier.size(96.dp), Color.White) }
@@ -173,7 +195,7 @@ private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(
 }
 
 @Composable fun VideoPlayer(file: File, onClose: () -> Unit) {
-    FullDialog(file.name, onClose) {
+    FullDialog(file.name, onClose, bottom = { FileActions(file) }) {
         AndroidView({ ctx ->
             VideoView(ctx).apply {
                 setVideoPath(file.path)
@@ -185,22 +207,38 @@ private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(
 }
 
 @Composable fun ImageGallery(files: List<File>, start: Int, onClose: () -> Unit) {
+    val c = LocalContext.current
+    var ui by remember { mutableStateOf(true) }; var props by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val st = rememberPagerState(initialPage = start, pageCount = { files.size })
+        val cur = files[st.currentPage]
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(st) { i ->
                 var sc by remember { mutableFloatStateOf(1f) }; var off by remember { mutableStateOf(Offset.Zero) }
                 Box(Modifier.fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { sc = if (sc > 1f) 1f else 2.5f; off = Offset.Zero }) }
+                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { sc = if (sc > 1f) 1f else 2.5f; off = Offset.Zero }, onTap = { ui = !ui }) }
                     .then(if (sc > 1f) Modifier.pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); off = off + d } } else Modifier)) {
                     AsyncImage(files[i], null, Modifier.fillMaxSize().graphicsLayer(scaleX = sc, scaleY = sc, translationX = off.x, translationY = off.y), contentScale = ContentScale.Fit)
                 }
             }
-            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(.45f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClose) { Icon(Icons.Rounded.Close, null, tint = Color.White) }
-                Text(files[st.currentPage].name, Modifier.weight(1f), Color.White, maxLines = 1)
-                Text("${st.currentPage + 1}/${files.size}", Modifier.padding(end = 12.dp), Color.White)
+            AnimatedVisibility(ui, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
+                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(.6f), Color.Transparent))).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    GlassIconButton(Icons.Rounded.ArrowBack, "Back", onClick = onClose)
+                    Text(cur.name, Modifier.weight(1f).padding(horizontal = 12.dp), Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${st.currentPage + 1}/${files.size}", Modifier.padding(end = 6.dp), Color.White)
+                }
             }
+            AnimatedVisibility(ui, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+                Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.6f)))).navigationBarsPadding().padding(top = 28.dp, bottom = 14.dp), Alignment.Center) {
+                    GlassBar {
+                        GlassAction(Icons.Rounded.Share, "Share") { shareFiles(c, listOf(cur)) }
+                        GlassAction(Icons.Rounded.OpenInNew, "Open with") { openExternal(c, cur) }
+                        GlassAction(Icons.Rounded.Info, "Details") { props = true }
+                    }
+                }
+            }
+            if (props) PropsDialog(listOf(cur)) { props = false }
         }
     }
 }

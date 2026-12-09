@@ -14,6 +14,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -133,28 +138,31 @@ fun mediaRequest(c: Context, uris: List<Uri>, mode: Int): IntentSenderRequest? {
         onSetUp = { BackupConfig(context).asked = true; askBackup = false; backupScreen = true },
         onLater = { BackupConfig(context).asked = true; askBackup = false })
     if (backupScreen) BackupScreen { backupScreen = false; tick++ }
-    LaunchedEffect(Nav.tab) { Nav.tab?.let { tab = it; Nav.tab = null } }
-    val tabs = listOf("Photos" to Icons.Rounded.PhotoLibrary, "Files" to Icons.Rounded.Folder, "Cloud" to Icons.Rounded.Cloud, "Settings" to Icons.Rounded.Settings)
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = {
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-            tabs.forEachIndexed { i, (l, ic) ->
-                NavigationBarItem(tab == i, { tab = i; tick++ }, { Icon(ic, l) }, label = { Text(l) },
-                    colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer, selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant))
-            }
-        }
-    }) { pad ->
-        Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
+    var prev by remember { mutableIntStateOf(0) }            // tab to return to when leaving Settings
+    var search by remember { mutableStateOf(false) }
+    fun go(i: Int) { if (i != 3) prev = i; tab = i; tick++ }
+    LaunchedEffect(Nav.tab) { Nav.tab?.let { go(it); Nav.tab = null } }
+    BackHandler(enabled = tab == 3) { go(prev) }
+    // lists reserve this much space at their end so the last row clears the floating bar
+    val dockPad = DOCK_HEIGHT + 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    CompositionLocalProvider(LocalDockPad provides dockPad, LocalOpenSettings provides (if (tab != 3) ({ go(3) }) else null)) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             when (tab) { 0 -> Photos(tick); 1 -> Explorer(tick); 2 -> CloudTab(tick); else -> SettingsTab() }
+            GlassDock(tab, { go(it) }, { search = true }, Modifier.align(Alignment.BottomCenter))
         }
     }
+    if (search) GlobalSearch { search = false }
 }
 
+/** Screen title. The Settings gear sits at the top right, in a glass button. */
 @Composable fun Header(t: String, s: String) {
-    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)) {
-        Text(t, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val openSettings = LocalOpenSettings.current
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(t, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (openSettings != null) GlassIconButton(Icons.Rounded.Settings, "Settings", Modifier.padding(start = 8.dp), onClick = openSettings)
     }
 }
 
@@ -199,8 +207,17 @@ fun openMedia(c: Context, m: Media) {
     try { c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(m.uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } catch (_: Exception) { toast(c, "No app can open this") }
 }
 
-@Composable fun SearchBar(q: String, on: (String) -> Unit, hint: String = "Search", trailing: @Composable (() -> Unit)? = null) {
-    TextField(q, on, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), placeholder = { Text(hint) },
+/** Hands a photo, video or other media item to the Android share sheet. */
+fun shareMedia(c: Context, m: Media) {
+    try {
+        val mime = when (m.type) { 0 -> "image/*"; 1 -> "video/*"; 2 -> "audio/*"; else -> "*/*" }
+        val uri = if (m.uri.scheme == "file") uriFor(c, java.io.File(m.uri.path ?: return)) else m.uri
+        c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))
+    } catch (_: Exception) { toast(c, "Can't share this") }
+}
+
+@Composable fun SearchBar(q: String, on: (String) -> Unit, hint: String = "Search", modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
+    TextField(q, on, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).then(modifier), placeholder = { Text(hint) },
         leadingIcon = { Icon(Icons.Rounded.Search, null) }, trailingIcon = trailing, singleLine = true, shape = CircleShape,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -222,12 +239,17 @@ fun openMedia(c: Context, m: Media) {
 @Composable fun Viewer(list: List<Media>, start: Int, onClose: () -> Unit, onChange: (Boolean) -> Unit) {
     val c = LocalContext.current; val scope = rememberCoroutineScope()
     var fav by remember { mutableStateOf(Favs.keys(c)) }
+    var done by remember { mutableStateOf(Prefs(c).backed()) }
     var menu by remember { mutableStateOf(false) }; var more by remember { mutableStateOf(false) }
     var newAl by remember { mutableStateOf(false) }; var vaultAsk by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }; var ui by remember { mutableStateOf(true) }
+    var uploading by remember { mutableStateOf(false) }
+    val df = remember { SimpleDateFormat("d MMM yyyy · HH:mm", Locale.getDefault()) }
     val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { onChange(true) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val st = rememberPagerState(initialPage = start, pageCount = { list.size })
         val cur = list[st.currentPage]
+        val backedUp = cur.key in done
         fun addTo(n: String) { Albums.add(c, n, listOf(cur.key)); menu = false; onChange(false); toast(c, "Added to $n") }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(st) { i ->
@@ -235,36 +257,76 @@ fun openMedia(c: Context, m: Media) {
                 var sc by remember { mutableFloatStateOf(1f) }
                 var off by remember { mutableStateOf(Offset.Zero) }
                 Box(Modifier.fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { sc = if (sc > 1f) 1f else 2.5f; off = Offset.Zero }, onTap = { if (m.type == 1) openMedia(c, m) }) }
+                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { sc = if (sc > 1f) 1f else 2.5f; off = Offset.Zero }, onTap = { if (m.type == 1) openMedia(c, m) else ui = !ui }) }
                     .then(if (sc > 1f) Modifier.pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); off = off + d } } else Modifier)) {
                     AsyncImage(m.uri, null, Modifier.fillMaxSize().graphicsLayer(scaleX = sc, scaleY = sc, translationX = off.x, translationY = off.y), contentScale = ContentScale.Fit)
                     if (m.type == 1) Icon(Icons.Rounded.PlayCircle, null, Modifier.align(Alignment.Center).size(72.dp), Color.White)
                 }
             }
-            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(.45f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClose) { Icon(Icons.Rounded.Close, null, tint = Color.White) }
-                Text(cur.name, Modifier.weight(1f), Color.White, maxLines = 1)
-                IconButton({ Favs.toggle(c, listOf(cur.key)); fav = Favs.keys(c); onChange(false) }) {
-                    Icon(if (cur.key in fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", tint = if (cur.key in fav) Rose else Color.White)
-                }
-                Box {
-                    IconButton({ menu = true }) { Icon(Icons.Rounded.PlaylistAdd, "Add to album", tint = Color.White) }
-                    DropdownMenu(menu, { menu = false }) {
-                        Albums.all(c).keys.forEach { n -> DropdownMenuItem({ Text(n) }, { addTo(n) }) }
-                        DropdownMenuItem({ Text("New album…") }, { menu = false; newAl = true })
+
+            // top: only back, the date and a menu. Everything else lives in the bar at the bottom.
+            AnimatedVisibility(ui, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
+                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(.6f), Color.Transparent))).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    GlassIconButton(Icons.Rounded.ArrowBack, "Back", onClick = onClose)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(df.format(Date(cur.date)), color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text(cur.name, color = Color.White.copy(.75f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                }
-                IconButton({ scope.launch { val ok = withContext(Dispatchers.IO) { Tg.upload(c, cur) }; toast(c, if (ok) "Backed up" else Tg.setupError(c) ?: "Upload failed"); onChange(false) } }) { Icon(Icons.Rounded.CloudUpload, "Back up", tint = Color.White) }
-                Box {
-                    IconButton({ more = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
-                    DropdownMenu(more, { more = false }) {
-                        DropdownMenuItem({ Text("Move to Vault") }, { more = false; vaultAsk = true }, leadingIcon = { Icon(Icons.Rounded.Lock, null) })
-                        if (Build.VERSION.SDK_INT >= 30) DropdownMenuItem({ Text("Move to trash") }, {
-                            more = false; mediaRequest(c, listOf(cur.uri), 0)?.let { trash.launch(it) }
-                        }, leadingIcon = { Icon(Icons.Rounded.Delete, null) })
+                    if (backedUp) Icon(Icons.Rounded.CloudDone, "Backed up", Modifier.padding(end = 10.dp), Teal)
+                    Box {
+                        GlassIconButton(Icons.Rounded.MoreVert, "More") { more = true }
+                        DropdownMenu(more, { more = false }) {
+                            DropdownMenuItem({ Text("Details") }, { more = false; info = true }, leadingIcon = { Icon(Icons.Rounded.Info, null) })
+                            DropdownMenuItem({ Text("Open with…") }, { more = false; openMedia(c, cur) }, leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) })
+                            DropdownMenuItem({ Text("Move to Vault") }, { more = false; vaultAsk = true }, leadingIcon = { Icon(Icons.Rounded.Lock, null) })
+                        }
                     }
                 }
             }
+
+            // bottom: one glass bar with the actions, like Google Photos
+            AnimatedVisibility(ui, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+                Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.6f)))).navigationBarsPadding().padding(top = 28.dp, bottom = 14.dp), Alignment.Center) {
+                    GlassBar {
+                        GlassAction(Icons.Rounded.Share, "Share") { shareMedia(c, cur) }
+                        GlassAction(if (cur.key in fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", tint = if (cur.key in fav) Rose else Color.Unspecified) {
+                            Favs.toggle(c, listOf(cur.key)); fav = Favs.keys(c); onChange(false)
+                        }
+                        Box {
+                            GlassAction(Icons.Rounded.PlaylistAdd, "Album") { menu = true }
+                            DropdownMenu(menu, { menu = false }) {
+                                Albums.all(c).keys.forEach { n -> DropdownMenuItem({ Text(n) }, { addTo(n) }) }
+                                DropdownMenuItem({ Text("New album…") }, { menu = false; newAl = true })
+                            }
+                        }
+                        GlassAction(if (backedUp) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload, if (uploading) "Sending…" else if (backedUp) "Backed up" else "Back up",
+                            enabled = !uploading, tint = if (backedUp) Teal else Color.Unspecified) {
+                            if (backedUp) toast(c, "Already backed up") else scope.launch {
+                                uploading = true
+                                val ok = withContext(Dispatchers.IO) { Tg.upload(c, cur) }
+                                uploading = false; done = Prefs(c).backed()
+                                toast(c, if (ok) "Backed up" else Tg.setupError(c) ?: "Upload failed"); onChange(false)
+                            }
+                        }
+                        GlassAction(Icons.Rounded.Delete, "Delete") {
+                            val rq = mediaRequest(c, listOf(cur.uri), 0)
+                            if (rq != null) trash.launch(rq) else toast(c, "Moving to trash needs Android 11 or newer")
+                        }
+                    }
+                }
+            }
+
+            if (info) AlertDialog(onDismissRequest = { info = false }, title = { Text(cur.name, maxLines = 2) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Type: ${if (cur.type == 1) "Video" else "Photo"}")
+                        Text("Size: ${size(cur.size)}")
+                        Text("Date: ${df.format(Date(cur.date))}")
+                        Text("Folder: ${cur.folder}")
+                        Text("Backup: ${if (backedUp) "In your Telegram cloud" else "Not backed up yet"}")
+                    }
+                }, confirmButton = { TextButton({ info = false }) { Text("Close") } })
             if (newAl) NameDialog("New album", "", "Create", { n -> newAl = false; Albums.create(c, n); addTo(n) }, { newAl = false })
             if (vaultAsk) Confirm("Move to Vault?", "Encrypts this item, uploads it to Telegram and moves the original to your device Trash (kept 30 days). Open it later from Cloud → Vault.", "Move",
                 {

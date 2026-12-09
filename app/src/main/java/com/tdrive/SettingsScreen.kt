@@ -148,7 +148,7 @@ import java.util.*
                 }, Modifier.fillMaxWidth()) { Text("Send index to my Telegram channel") }
                 Busy(busy)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp + LocalDockPad.current))
         }
     }
 
