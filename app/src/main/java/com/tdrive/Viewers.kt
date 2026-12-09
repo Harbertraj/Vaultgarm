@@ -74,6 +74,7 @@ import java.io.File
  * shown as one glass bar like the photo viewer. [actions] still adds buttons at the top right.
  */
 @Composable fun FullDialog(title: String, onClose: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable RowScope.() -> Unit)? = null, content: @Composable () -> Unit) {
+    HideDockWhileShown()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column {
@@ -207,6 +208,7 @@ private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(
 }
 
 @Composable fun ImageGallery(files: List<File>, start: Int, onClose: () -> Unit) {
+    HideDockWhileShown()
     val c = LocalContext.current
     var ui by remember { mutableStateOf(true) }; var props by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {

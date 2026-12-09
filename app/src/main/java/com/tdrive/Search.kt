@@ -22,6 +22,7 @@ import org.json.JSONObject
 
 /** Opened by the search pill in the bottom bar. Looks through photos and videos, other files on the phone, and the Telegram cloud. */
 @Composable fun GlobalSearch(onClose: () -> Unit) {
+    HideDockWhileShown()
     val c = LocalContext.current
     var q by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }

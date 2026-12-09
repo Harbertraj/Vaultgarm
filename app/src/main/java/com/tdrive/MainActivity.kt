@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -33,9 +34,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -140,14 +143,21 @@ fun mediaRequest(c: Context, uris: List<Uri>, mode: Int): IntentSenderRequest? {
     if (backupScreen) BackupScreen { backupScreen = false; tick++ }
     var prev by remember { mutableIntStateOf(0) }            // tab to return to when leaving Settings
     var search by remember { mutableStateOf(false) }
-    fun go(i: Int) { if (i != 3) prev = i; tab = i; tick++ }
+    fun go(i: Int) { if (i != 3) prev = i; tab = i; tick++; Dock.collapsed = false }
     LaunchedEffect(Nav.tab) { Nav.tab?.let { go(it); Nav.tab = null } }
     BackHandler(enabled = tab == 3) { go(prev) }
     // lists reserve this much space at their end so the last row clears the floating bar
     val dockPad = DOCK_HEIGHT + 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    CompositionLocalProvider(LocalDockPad provides dockPad, LocalOpenSettings provides (if (tab != 3) ({ go(3) }) else null)) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val dockScroll = remember { DockScroll() }
+    // a root Box sets no text colour of its own, so everything without a Surface fell back to black
+    CompositionLocalProvider(LocalDockPad provides dockPad, LocalOpenSettings provides (if (tab != 3) ({ go(3) }) else null),
+        LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).nestedScroll(dockScroll)) {
             when (tab) { 0 -> Photos(tick); 1 -> Explorer(tick); 2 -> CloudTab(tick); else -> SettingsTab() }
+            // soft fade under the floating bar so list text never fights with its icons
+            val scrim by animateFloatAsState(if (Dock.gone) 0f else 1f, label = "dockScrim")
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dockPad + 8.dp).alpha(scrim)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(.94f)))))
             GlassDock(tab, { go(it) }, { search = true }, Modifier.align(Alignment.BottomCenter))
         }
     }
@@ -159,7 +169,7 @@ fun mediaRequest(c: Context, uris: List<Uri>, mode: Int): IntentSenderRequest? {
     val openSettings = LocalOpenSettings.current
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(t, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (openSettings != null) GlassIconButton(Icons.Rounded.Settings, "Settings", Modifier.padding(start = 8.dp), onClick = openSettings)
@@ -237,6 +247,7 @@ fun shareMedia(c: Context, m: Media) {
 }
 
 @Composable fun Viewer(list: List<Media>, start: Int, onClose: () -> Unit, onChange: (Boolean) -> Unit) {
+    HideDockWhileShown()
     val c = LocalContext.current; val scope = rememberCoroutineScope()
     var fav by remember { mutableStateOf(Favs.keys(c)) }
     var done by remember { mutableStateOf(Prefs(c).backed()) }

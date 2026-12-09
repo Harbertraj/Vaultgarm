@@ -76,7 +76,7 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
+    Text(text, modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable fun EmptyState(icon: ImageVector, title: String, body: String = "") {

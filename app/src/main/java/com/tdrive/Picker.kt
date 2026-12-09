@@ -71,6 +71,7 @@ private fun expandFolder(dir: File): List<Picked> {
  * Files tab: every folder on the phone. Folders can be picked as a whole.
  */
 @Composable fun FilePicker(title: String = "Choose what to upload", actionLabel: String = "Upload", onClose: () -> Unit, onPick: (List<Picked>) -> Unit) {
+    HideDockWhileShown()
     val c = LocalContext.current; val scope = rememberCoroutineScope()
     val roots = remember { storageRoots(c) }
     val quick = remember { quickAccess() }

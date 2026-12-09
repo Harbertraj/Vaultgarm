@@ -447,6 +447,7 @@ fun mediaOf(f: File): Media {
                 DropdownMenu(menu == "more", { menu = null }) {
                     DropdownMenuItem({ Text("New folder") }, { menu = null; dlg = "newFolder" }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) })
                     DropdownMenuItem({ Text("New file") }, { menu = null; dlg = "newFile" }, leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) })
+                    DropdownMenuItem({ Text("Open in new tab") }, { menu = null; tabs = tabs + path; cur = tabs.size - 1 }, leadingIcon = { Icon(Icons.Rounded.Tab, null) })
                     DropdownMenuItem({ Text(if (path in bookmarks) "Remove bookmark" else "Bookmark this folder") }, { menu = null; toggleBookmark(path) }, leadingIcon = { Icon(Icons.Rounded.Star, null) })
                     DropdownMenuItem({ Text(if (hidden) "Hide hidden files" else "Show hidden files") }, { menu = null; hidden = !hidden; setPref("ex_h", hidden) }, leadingIcon = { Icon(Icons.Rounded.Visibility, null) })
                     DropdownMenuItem({ Text("Search here") }, { menu = null; tool = "search" }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
@@ -471,8 +472,8 @@ fun mediaOf(f: File): Media {
             }
         }
         CollapsingChips(chips.visible) {
-            // tab strip
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // tab strip: only worth the space once a second tab exists (open one from the ⋮ menu)
+            if (tabs.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 itemsIndexed(tabs) { i, p ->
                     VChip(cur == i, { cur = i; sel = emptySet() }, { Text(if (p.isEmpty()) "Home" else File(p).name.ifEmpty { "Storage" }, maxLines = 1) },
                         trailingIcon = if (tabs.size > 1) ({ Icon(Icons.Rounded.Close, "Close tab", Modifier.size(16.dp).clickable {

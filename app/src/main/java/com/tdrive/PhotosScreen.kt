@@ -50,6 +50,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.*
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable fun Photos(tick: Int) {
     val c = LocalContext.current; val scope = rememberCoroutineScope()
     var view by remember { mutableStateOf("lib") }            // lib | albums | fav | trash
@@ -63,6 +64,7 @@ import java.util.*
     var cardMenu by remember { mutableStateOf<String?>(null) }
     var more by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
+    var filterSheet by remember { mutableStateOf(false) }
 
     var kind by remember { mutableIntStateOf(-1) }            // -1 photos and videos, 0 photos only, 1 videos only
     val all = remember(tick, rl) { Repo.loadVisual(c) }
@@ -144,20 +146,17 @@ import java.util.*
             }
         }
         CollapsingChips(chips.visible) {
+            // one slim row: the views, plus a single Filter chip that opens type + folder options
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { VChip(view == "lib", { go("lib") }, { Text("Library") }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp)) }) }
-                item { VChip(view == "albums", { go("albums") }, { Text("Albums · ${albums.size}") }, leadingIcon = { Icon(Icons.Rounded.PhotoAlbum, null, Modifier.size(18.dp)) }) }
-                item { VChip(view == "fav", { go("fav") }, { Text("Favourites · ${all.count { it.key in fav }}") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp)) }) }
-                if (Build.VERSION.SDK_INT >= 30) item { VChip(view == "trash", { go("trash") }, { Text("Trash · ${bin.size}") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) }) }
-            }
-            if (view == "lib") LazyRow(Modifier.padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { VChip(kind < 0, { kind = -1 }, { Text("Photos & videos") }) }
-                item { VChip(kind == 0, { kind = 0 }, { Text("Photos · ${all.count { it.type == 0 }}") }, leadingIcon = { Icon(Icons.Rounded.Image, null, Modifier.size(18.dp)) }) }
-                item { VChip(kind == 1, { kind = 1 }, { Text("Videos · ${all.count { it.type == 1 }}") }, leadingIcon = { Icon(Icons.Rounded.Videocam, null, Modifier.size(18.dp)) }) }
-            }
-            if (view == "lib") LazyRow(Modifier.padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { VChip(folder == null, { folder = null }, { Text("All folders") }) }
-                items(folders) { f -> VChip(folder == f.key, { folder = f.key }, { Text("${f.key} · ${f.value}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
+                item { VChip(view == "lib", { go("lib") }, { Text("Library") }) }
+                item { VChip(view == "albums", { go("albums") }, { Text("Albums") }) }
+                item { VChip(view == "fav", { go("fav") }, { Text("Favourites") }) }
+                if (Build.VERSION.SDK_INT >= 30) item { VChip(view == "trash", { go("trash") }, { Text("Trash") }) }
+                if (view == "lib") item {
+                    val n = (if (kind >= 0) 1 else 0) + (if (folder != null) 1 else 0)
+                    VChip(n > 0, { filterSheet = true }, { Text(if (n > 0) "Filter · $n" else "Filter") },
+                        leadingIcon = { Icon(Icons.Rounded.FilterList, null, Modifier.size(18.dp)) })
+                }
             }
         }
         if (view == "albums" && a != null) Row(Modifier.padding(horizontal = 8.dp)) {
@@ -239,6 +238,26 @@ import java.util.*
     }
 
     viewer?.let { (list, i) -> Viewer(list, i, { viewer = null }) { reload -> ver++; if (reload) { rl++; viewer = null } } }
+
+    if (filterSheet) ModalBottomSheet({ filterSheet = false }) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Type", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                VChip(kind < 0, { kind = -1 }, { Text("All") })
+                VChip(kind == 0, { kind = 0 }, { Text("Photos · ${all.count { it.type == 0 }}") }, leadingIcon = { Icon(Icons.Rounded.Image, null, Modifier.size(18.dp)) })
+                VChip(kind == 1, { kind = 1 }, { Text("Videos · ${all.count { it.type == 1 }}") }, leadingIcon = { Icon(Icons.Rounded.Videocam, null, Modifier.size(18.dp)) })
+            }
+            Text("Folder", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                VChip(folder == null, { folder = null }, { Text("All folders") })
+                folders.forEach { f -> VChip(folder == f.key, { folder = f.key }, { Text("${f.key} · ${f.value}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton({ kind = -1; folder = null }, enabled = kind >= 0 || folder != null) { Text("Reset") }
+                Button({ filterSheet = false }) { Text("Done") }
+            }
+        }
+    }
 
     when (dlg) {
         "newAlbum" -> NameDialog("New album", "", "Create", { n -> if (!Albums.create(c, n)) toast(c, "Name already used"); dlg = null; ver++ }, { dlg = null })

@@ -1,6 +1,8 @@
 package com.tdrive
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -26,12 +28,39 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** Screens can hide the floating bar while they show their own bottom bar (selection actions, paste bar). */
 object Dock {
     var hidden by mutableStateOf(false)
+    /** Full-screen viewers and dialogs (photo viewer, search, pickers) count themselves in here while they are open. */
+    var overlays by mutableIntStateOf(0)
+    /** While scrolling down only the search pill and a small round button stay; the button (or scrolling up) brings the tabs back. */
+    var collapsed by mutableStateOf(false)
+    val gone get() = hidden || overlays > 0
+}
+
+/** Keeps the floating bar out of sight for as long as the calling composable (a viewer, a full-screen dialog) is shown. */
+@Composable fun HideDockWhileShown() {
+    DisposableEffect(Unit) { Dock.overlays++; onDispose { Dock.overlays = (Dock.overlays - 1).coerceAtLeast(0) } }
+}
+
+/** Sits on the screen container and watches every list inside it: scrolling down collapses the bar, scrolling up expands it. */
+class DockScroll : NestedScrollConnection {
+    private var travel = 0f
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        val dy = consumed.y
+        if (dy != 0f) {
+            if (dy > 0f != travel > 0f) travel = 0f
+            travel += dy
+            if (travel < -40f) Dock.collapsed = true else if (travel > 24f) Dock.collapsed = false
+        }
+        return Offset.Zero
+    }
 }
 
 /** Space a scrolling list needs at its end so the last row clears the floating bar. */
@@ -83,17 +112,24 @@ val LocalOpenSettings = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 private val dockTabs = listOf("Photos" to Icons.Rounded.PhotoLibrary, "Files" to Icons.Rounded.Folder, "Cloud" to Icons.Rounded.Cloud)
 
-/** Floating bottom bar: a glass pill with the three main tabs and a second glass pill for search. */
+/** Floating bottom bar: a glass pill with the three main tabs and a second glass pill for search. Collapses to a round button + search while scrolling. */
 @Composable fun GlassDock(tab: Int, onTab: (Int) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
-    AnimatedVisibility(!Dock.hidden, modifier, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+    AnimatedVisibility(!Dock.gone, modifier, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).animateContentSize(), horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).height(DOCK_HEIGHT).glass(CircleShape).padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (Dock.collapsed) {
+                val cur = dockTabs.getOrNull(tab)
+                Box(Modifier.size(DOCK_HEIGHT).glass(CircleShape).clip(CircleShape).clickable { Dock.collapsed = false }, Alignment.Center) {
+                    Icon(cur?.second ?: Icons.Rounded.KeyboardArrowUp, "Show tabs", Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(Modifier.weight(1f))
+            } else Row(Modifier.weight(1f).height(DOCK_HEIGHT).glass(CircleShape).padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 dockTabs.forEachIndexed { i, (label, icon) ->
                     val on = tab == i
-                    val tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    val tint by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "dockTint")
+                    val bg by animateColorAsState(if (on) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else Color.Transparent, label = "dockBg")
                     Column(Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                        .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else Color.Transparent)
+                        .background(bg)
                         .clickable { onTab(i) },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Icon(icon, label, Modifier.size(24.dp), tint = tint)
