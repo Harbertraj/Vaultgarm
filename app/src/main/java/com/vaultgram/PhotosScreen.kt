@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -111,7 +112,9 @@ import java.util.*
     }
     BackHandler(enabled = sel.isNotEmpty() || (view == "albums" && album != null)) { if (sel.isNotEmpty()) sel = emptySet() else album = null }
 
-    Column {
+    val chips = rememberHideOnScroll(view, folder, album)
+
+    Column(Modifier.nestedScroll(chips)) {
         if (sel.isEmpty()) {
             val title = when { view == "albums" -> a ?: "Albums"; view == "fav" -> "Favourites"; view == "trash" -> "Trash"; else -> "Photos" }
             val sub = when {
@@ -139,15 +142,17 @@ import java.util.*
                 }
             }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { VChip(view == "lib", { go("lib") }, { Text("Library") }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp)) }) }
-            item { VChip(view == "albums", { go("albums") }, { Text("Albums · ${albums.size}") }, leadingIcon = { Icon(Icons.Rounded.PhotoAlbum, null, Modifier.size(18.dp)) }) }
-            item { VChip(view == "fav", { go("fav") }, { Text("Favourites · ${all.count { it.key in fav }}") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp)) }) }
-            if (Build.VERSION.SDK_INT >= 30) item { VChip(view == "trash", { go("trash") }, { Text("Trash · ${bin.size}") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) }) }
-        }
-        if (view == "lib") LazyRow(Modifier.padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { VChip(folder == null, { folder = null }, { Text("All") }) }
-            items(folders) { f -> VChip(folder == f.key, { folder = f.key }, { Text("${f.key} · ${f.value}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
+        CollapsingChips(chips.visible) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { VChip(view == "lib", { go("lib") }, { Text("Library") }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp)) }) }
+                item { VChip(view == "albums", { go("albums") }, { Text("Albums · ${albums.size}") }, leadingIcon = { Icon(Icons.Rounded.PhotoAlbum, null, Modifier.size(18.dp)) }) }
+                item { VChip(view == "fav", { go("fav") }, { Text("Favourites · ${all.count { it.key in fav }}") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp)) }) }
+                if (Build.VERSION.SDK_INT >= 30) item { VChip(view == "trash", { go("trash") }, { Text("Trash · ${bin.size}") }, leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)) }) }
+            }
+            if (view == "lib") LazyRow(Modifier.padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { VChip(folder == null, { folder = null }, { Text("All") }) }
+                items(folders) { f -> VChip(folder == f.key, { folder = f.key }, { Text("${f.key} · ${f.value}") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
+            }
         }
         if (view == "albums" && a != null) Row(Modifier.padding(horizontal = 8.dp)) {
             TextButton({ target = a; dlg = "renameAlbum" }) { Text("Rename") }

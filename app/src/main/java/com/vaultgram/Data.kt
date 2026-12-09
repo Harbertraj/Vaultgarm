@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
-import androidx.work.*
 import okhttp3.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,9 +21,9 @@ import java.util.concurrent.TimeUnit
 /** type: 0 photo, 1 video, 2 audio, 3 document */
 data class Media(
     val id: Long, val uri: Uri, val name: String, val type: Int, val size: Long, val date: Long,
-    val folder: String = "Other", val trashed: Boolean = false
+    val folder: String = "Other", val trashed: Boolean = false, val stableKey: String? = null
 ) {
-    val key get() = "$type:$id"
+    val key get() = stableKey ?: "$type:$id"
     /** name+size signature used to match a local file with its cloud copy */
     val sig get() = "$name|$size"
 }
@@ -147,7 +146,7 @@ object Tg {
      * With encryption on (or [vault] = true) the file is AES-256-GCM encrypted on the phone first, and
      * the Telegram side only sees a random "vg-xxxx.enc" blob.
      */
-    fun upload(c: Context, m: Media, vault: Boolean = false): Boolean {
+    fun upload(c: Context, m: Media, vault: Boolean = false, cloudFolder: String = ""): Boolean {
         val p = Prefs(c)
         if (m.size <= 0 || !TgClient.awaitReady(c)) return false
         val enc = vault || (p.encOn && p.encPass.isNotBlank())
@@ -164,7 +163,7 @@ object Tg {
             if (res == null) return false
             Cloud.add(c, JSONObject().put("n", m.name).put("t", m.type).put("s", m.size).put("d", m.date)
                 .put("f", res.first).put("th", if (enc) "" else res.second).put("fo", m.folder)
-                .put("k", m.key).put("e", enc).put("v", vault))
+                .put("k", m.key).put("e", enc).put("v", vault).also { if (cloudFolder.isNotEmpty()) it.put("cf", cloudFolder) })
             p.markBacked(m.key)
             return true
         } catch (_: Exception) {
@@ -193,9 +192,9 @@ object Tg {
     }
 
     /** Downloads, joins the parts and (if needed) decrypts into the app's Downloads folder. */
-    fun download(c: Context, o: JSONObject): File? {
+    fun download(c: Context, o: JSONObject, into: File? = null): File? {
         val p = Prefs(c)
-        val dir = c.getExternalFilesDir("Downloads") ?: c.filesDir
+        val dir = (into ?: c.getExternalFilesDir("Downloads") ?: c.filesDir).apply { mkdirs() }
         val tmp = File.createTempFile("dl", ".part", c.cacheDir)
         var dest: File? = null
         return try {
@@ -270,24 +269,4 @@ object Tg {
         catch (_: Exception) { false }
         finally { file.delete() }
     }
-}
-
-class BackupWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
-    override fun doWork(): Result {
-        val ctx = applicationContext
-        val done = Prefs(ctx).backed()
-        val todo = (Repo.load(ctx, 0) + Repo.load(ctx, 1)).filter { it.key !in done }
-        for (m in todo) if (!Tg.upload(ctx, m)) return Result.retry()
-        return Result.success()
-    }
-}
-
-private val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-fun backupNow(c: Context) = WorkManager.getInstance(c).enqueueUniqueWork("bk", ExistingWorkPolicy.KEEP,
-    OneTimeWorkRequestBuilder<BackupWorker>().setConstraints(net).build())
-fun autoBackup(c: Context, on: Boolean) {
-    val w = WorkManager.getInstance(c)
-    if (on) w.enqueueUniquePeriodicWork("auto", ExistingPeriodicWorkPolicy.UPDATE,
-        PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setConstraints(net).build())
-    else w.cancelUniqueWork("auto")
 }

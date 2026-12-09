@@ -40,6 +40,19 @@ Files backed up earlier with a bot still download, as long as the app keeps its 
 - Trash in Cloud only hides entries; the copy stays in your Telegram channel.
 - Moving an already-backed-up (unencrypted) photo to the Vault uploads a new encrypted copy; delete the old copy in Telegram if you want it gone.
 
+## 4.2: backup on your terms
+- Nothing uploads until you say so. The app asks once; existing automatic backup is paused until you answer.
+- **Backup & sync** screen (Cloud tab or Settings): photos, videos, music, documents, archives, APKs, other files, whole folders, single files.
+- Device folder switches, schedule (hourly to weekly), Wi-Fi only, charging, low battery, size limit, new files only, encryption.
+- Chip rows hide when you swipe up and return when you swipe down.
+
+## 4.3: a full file manager in the Cloud tab
+- **Folders inside folders.** Create, rename, move and delete folders at any depth. Deleting a folder keeps its files and moves them up one level.
+- Folder rows with file counts and sizes, a breadcrumb bar, and Back goes up one folder.
+- **Upload here** puts files straight into the folder you are in.
+- Tap a file to open it. The menu also has Share, Rename, Move, Details, Vault and Trash.
+- Filter by type (photos, videos, music, documents). Searching inside a folder also looks in its sub-folders.
+
 ## 3.0: file manager, Telegram setup, MiXplorer-class tools
 **First run**: a 4-step welcome wizard. Log in with your Telegram account, then allow file access.
 

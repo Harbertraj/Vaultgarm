@@ -51,7 +51,7 @@ import java.util.*
 
 @Composable fun SettingsTab() {
     val c = LocalContext.current; val p = remember { Prefs(c) }; val scope = rememberCoroutineScope()
-    var auto by remember { mutableStateOf(p.sp.getBoolean("auto", false)) }
+    var backup by remember { mutableStateOf(false) }
     var enc by remember { mutableStateOf(p.encOn) }; var pass by remember { mutableStateOf(p.encPass) }; var showPass by remember { mutableStateOf(false) }
     var oldPin by remember { mutableStateOf("") }; var newPin by remember { mutableStateOf("") }
     var ver by remember { mutableIntStateOf(0) }; var dlg by remember { mutableStateOf<String?>(null) }
@@ -86,7 +86,11 @@ import java.util.*
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             SectionCard("Telegram account", Icons.Rounded.Cloud) {
                 TelegramLogin()
-                SwitchRow("Auto backup every 6 hours", auto) { auto = it; p.sp.edit().putBoolean("auto", it).apply(); autoBackup(c, it) }
+            }
+
+            SectionCard("Backup & sync", Icons.Rounded.CloudUpload) {
+                Text("Choose file types, folders, schedule, Wi-Fi and battery rules.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button({ backup = true }, Modifier.fillMaxWidth()) { Text("Open backup settings") }
             }
 
             SectionCard("Appearance", Icons.Rounded.Palette) {
@@ -148,5 +152,6 @@ import java.util.*
         }
     }
 
+    if (backup) BackupScreen { backup = false; enc = p.encOn; ver++ }
     if (dlg == "changePass") Confirm("Change passphrase?", "Files already encrypted with the old passphrase can only be opened with the old one. Keep it somewhere safe.", "Change", { savePass() }, { dlg = null })
 }

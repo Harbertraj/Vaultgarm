@@ -56,7 +56,7 @@ import java.util.*
     val lists = remember(tick) { (0..3).map { Repo.load(c, it) } }
     val done = remember(tick) { Prefs(c).backed() }
     // only items whose cloud copy still exists (not trashed / deleted) are safe to remove from the phone
-    val liveSigs = remember(tick) { Cloud.entries(c).filter { !it.inTrash }.map { "${it.optString("n")}|${it.optLong("s")}" }.toSet() }
+    val liveSigs = remember(tick) { Cloud.entries(c).filter { !it.inTrash }.map { "${it.optString("on", it.optString("n"))}|${it.optLong("s")}" }.toSet() }
     val freeable = remember(lists, done, liveSigs) { (lists[0] + lists[1]).filter { it.key in done && it.sig in liveSigs } }
     val st = remember { StatFs(Environment.getDataDirectory().path) }
     val total = st.totalBytes; val used = total - st.availableBytes

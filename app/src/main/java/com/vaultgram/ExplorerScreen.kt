@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -116,7 +117,8 @@ fun listDir(dir: File, hidden: Boolean, sort: Int, asc: Boolean, foldersFirst: B
 
 fun mediaOf(f: File): Media {
     val k = FType.kind(f)
-    return Media(f.absolutePath.hashCode().toLong(), Uri.fromFile(f), f.name, if (k <= 2) k else 3, f.length(), f.lastModified(), f.parentFile?.name ?: "Other")
+    return Media(f.absolutePath.hashCode().toLong(), Uri.fromFile(f), f.name, if (k <= 2) k else 3, f.length(), f.lastModified(), f.parentFile?.name ?: "Other",
+        stableKey = fileKey(f))
 }
 
 @Composable fun FileGlyph(f: File, dir: Boolean, sizeDp: Int, thumbs: Boolean = true) {
@@ -302,14 +304,14 @@ fun mediaOf(f: File): Media {
         }, { toast(c, "Extracted to ${dest.name}") })
     }
     fun toTelegram(files: List<File>) {
-        val list = files.filter { it.isFile }
         val err = Tg.setupError(c)
         if (err != null) { toast(c, err); return }
-        if (list.isEmpty()) { toast(c, "Select files (folders aren't uploaded)"); return }
         scope.launch {
+            busy = "Reading folders…"
+            val list = withContext(Dispatchers.IO) { files.flatMap { r -> r.walkTopDown().filter { it.isFile && it.length() > 0 }.toList() } }
             var ok = 0
             for ((i, f) in list.withIndex()) { busy = "Backing up ${i + 1}/${list.size}"; if (withContext(Dispatchers.IO) { Tg.upload(c, mediaOf(f)) }) ok++ }
-            busy = null; sel = emptySet(); toast(c, "$ok of ${list.size} backed up")
+            busy = null; sel = emptySet(); toast(c, if (list.isEmpty()) "Nothing to back up" else "$ok of ${list.size} backed up")
         }
     }
     fun pushRecent(f: File) {
@@ -403,7 +405,9 @@ fun mediaOf(f: File): Media {
 
     BackHandler(enabled = sel.isNotEmpty() || path.isNotEmpty()) { if (sel.isNotEmpty()) sel = emptySet() else up() }
 
-    Column(Modifier.fillMaxSize()) {
+    val chips = rememberHideOnScroll(path, cur, grid)
+
+    Column(Modifier.fillMaxSize().nestedScroll(chips)) {
         if (sel.isNotEmpty()) SelBar(sel.size, { sel = emptySet() }, { sel = shown.map { it.f.path }.toSet() }) {
             IconButton({ sel = shown.map { it.f.path }.toSet() - sel }) { Icon(Icons.Rounded.SwapHoriz, "Invert selection") }
             IconButton({ dlg = "pattern" }) { Icon(Icons.Rounded.FilterAlt, "Select by pattern") }
@@ -466,23 +470,25 @@ fun mediaOf(f: File): Media {
                 }
             }
         }
-        // tab strip
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            itemsIndexed(tabs) { i, p ->
-                VChip(cur == i, { cur = i; sel = emptySet() }, { Text(if (p.isEmpty()) "Home" else File(p).name.ifEmpty { "Storage" }, maxLines = 1) },
-                    trailingIcon = if (tabs.size > 1) ({ Icon(Icons.Rounded.Close, "Close tab", Modifier.size(16.dp).clickable {
-                        tabs = tabs.filterIndexed { j, _ -> j != i }; cur = cur.coerceAtMost(tabs.size - 1).let { if (i < cur) it - 1 else it }.coerceAtLeast(0); sel = emptySet()
-                    }) }) else null)
+        CollapsingChips(chips.visible) {
+            // tab strip
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                itemsIndexed(tabs) { i, p ->
+                    VChip(cur == i, { cur = i; sel = emptySet() }, { Text(if (p.isEmpty()) "Home" else File(p).name.ifEmpty { "Storage" }, maxLines = 1) },
+                        trailingIcon = if (tabs.size > 1) ({ Icon(Icons.Rounded.Close, "Close tab", Modifier.size(16.dp).clickable {
+                            tabs = tabs.filterIndexed { j, _ -> j != i }; cur = cur.coerceAtMost(tabs.size - 1).let { if (i < cur) it - 1 else it }.coerceAtLeast(0); sel = emptySet()
+                        }) }) else null)
+                }
+                item { IconButton({ tabs = tabs + path; cur = tabs.size - 1 }, Modifier.size(34.dp)) { Icon(Icons.Rounded.Add, "New tab") } }
             }
-            item { IconButton({ tabs = tabs + path; cur = tabs.size - 1 }, Modifier.size(34.dp)) { Icon(Icons.Rounded.Add, "New tab") } }
-        }
-        if (path.isNotEmpty()) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val chips = listOf(-2 to "All", -1 to "Folders") + (0..6).map { it to FType.names[it] }
-                items(chips) { (k, l) -> VChip(typeFilter == k, { typeFilter = k }, { Text(l) }) }
+            if (path.isNotEmpty()) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val types = listOf(-2 to "All", -1 to "Folders") + (0..6).map { it to FType.names[it] }
+                    items(types) { (k, l) -> VChip(typeFilter == k, { typeFilter = k }, { Text(l) }) }
+                }
             }
-            if (quickOpen) SearchBar(quick, { quick = it }, "Filter this folder")
         }
+        if (path.isNotEmpty() && quickOpen) SearchBar(quick, { quick = it }, "Filter this folder")
         Busy(busy)
 
         Box(Modifier.weight(1f).fillMaxWidth()) {

@@ -274,7 +274,7 @@ fun mixActions(fs: List<File>, bookmarks: Set<String>): List<MixAction> {
     if (fs.size == 2 && noDirs) l += MixAction("compare", "Compare", Icons.Rounded.CompareArrows)
     if (noDirs) l += MixAction("encrypt", "Encrypt", Icons.Rounded.Lock)
     if (noDirs && fs.any { it.name.endsWith(".vgenc") }) l += MixAction("decrypt", "Decrypt", Icons.Rounded.LockOpen)
-    if (noDirs) l += MixAction("telegram", "To Telegram", Icons.Rounded.CloudUpload)
+    l += MixAction("telegram", "To Telegram", Icons.Rounded.CloudUpload)
     l += MixAction("perm", "Delete forever", Icons.Rounded.DeleteForever)
     l += MixAction("secure", "Secure delete", Icons.Rounded.DeleteSweep)
     return l

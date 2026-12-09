@@ -1,5 +1,11 @@
 package com.vaultgram
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,6 +18,11 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +34,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,4 +159,39 @@ import androidx.compose.ui.unit.dp
         IconBubble(icon, tint, 44.dp)
         Text(label, Modifier.padding(top = 8.dp).height(32.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** Tracks list scrolling: swipe up hides the chip rows, swipe down brings them back. */
+class HideOnScroll : NestedScrollConnection {
+    var visible by mutableStateOf(true)
+        private set
+    private var travel = 0f
+
+    fun show() { travel = 0f; visible = true }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        // consumed = the list moved; positive leftover = pulling down while already at the top
+        val dy = if (consumed.y != 0f) consumed.y else available.y.coerceAtLeast(0f)
+        if (dy != 0f) {
+            if (dy > 0f != travel > 0f) travel = 0f
+            travel += dy
+            if (travel < -48f) visible = false else if (travel > 24f) visible = true
+        }
+        return Offset.Zero
+    }
+}
+
+/** The chips come back whenever one of [keys] (the current view or folder) changes. */
+@Composable fun rememberHideOnScroll(vararg keys: Any?): HideOnScroll {
+    val state = remember { HideOnScroll() }
+    LaunchedEffect(*keys) { state.show() }
+    return state
+}
+
+@Composable fun ColumnScope.CollapsingChips(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    AnimatedVisibility(
+        visible,
+        enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+        exit = shrinkVertically(tween(180)) + fadeOut(tween(120))
+    ) { Column(content = content) }
 }

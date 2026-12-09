@@ -65,36 +65,100 @@ object Cloud {
         }
     }
 
-    // ---- user folders ----
-    fun folders(c: Context): List<String> = Prefs(c).cfolders.let { a -> (0 until a.length()).map { a.getString(it) } }
+    // ---- user folders: nested, stored as paths such as "Work/2025" ----
+    const val MAX_DEPTH = 6
+    fun leafOf(path: String) = path.substringAfterLast('/')
+    fun parentOf(path: String) = path.substringBeforeLast('/', "")
+    fun depthOf(path: String) = if (path.isEmpty()) 0 else path.count { it == '/' } + 1
+    private fun validName(n: String) = n.isNotEmpty() && n.length <= 40 && '/' !in n
+    private fun join(parent: String, name: String) = if (parent.isEmpty()) name else "$parent/$name"
 
-    fun addFolder(c: Context, name: String): Boolean = synchronized(lock) {
-        val n = name.trim(); val cur = folders(c)
-        if (n.isEmpty() || n.length > 40 || cur.any { it.equals(n, true) }) false
-        else { Prefs(c).cfolders = JSONArray(cur + n); true }
+    /** Parents first, then their children, each level sorted by name. */
+    private val pathOrder = Comparator<String> { x, y ->
+        val a = x.split('/'); val b = y.split('/')
+        for (i in 0 until minOf(a.size, b.size)) { val r = a[i].compareTo(b[i], true); if (r != 0) return@Comparator r }
+        a.size - b.size
     }
 
-    fun renameFolder(c: Context, old: String, new: String): Boolean = synchronized(lock) {
-        val n = new.trim(); val cur = folders(c)
-        if (n.isEmpty() || n.length > 40 || cur.any { it.equals(n, true) && it != old }) false
-        else {
-            val p = Prefs(c)
-            p.cfolders = JSONArray(cur.map { if (it == old) n else it })
-            val a = p.index
-            for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.optString("cf") == old) o.put("cf", n) }
-            p.index = a
-            true
+    private fun stored(c: Context): List<String> = Prefs(c).cfolders.let { a -> (0 until a.length()).map { a.getString(it) } }
+
+    /** Every folder path, including parents that were never stored on their own. */
+    fun folders(c: Context): List<String> {
+        val out = HashMap<String, String>()
+        for (raw in stored(c)) {
+            val parts = raw.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+            for (k in 1..parts.size) { val p = parts.take(k).joinToString("/"); out.putIfAbsent(p.lowercase(), p) }
         }
+        return out.values.sortedWith(pathOrder)
     }
 
-    fun deleteFolder(c: Context, name: String) {
+    /** Direct sub-folders of [under] ("" = top level). */
+    fun children(all: List<String>, under: String): List<String> = all.filter { parentOf(it) == under }
+
+    /** [path] may be nested ("Work/2025"); the parent must already exist or is created with it. */
+    fun addFolder(c: Context, path: String): Boolean = synchronized(lock) {
+        val parts = path.split('/').map { it.trim() }
+        if (parts.size > MAX_DEPTH || parts.any { !validName(it) }) return@synchronized false
+        val clean = parts.joinToString("/")
+        if (folders(c).any { it.equals(clean, true) }) return@synchronized false
+        Prefs(c).cfolders = JSONArray(stored(c) + clean)
+        true
+    }
+
+    /** Moves a folder (and everything below it) to [dest], and re-files the cloud entries inside. */
+    private fun relocate(c: Context, old: String, dest: String): Boolean {
+        if (dest == old) return true
+        val all = folders(c)
+        if (old !in all) return false
+        if (dest.startsWith("$old/", true)) return false
+        if (!dest.equals(old, true) && all.any { it.equals(dest, true) }) return false
+        val deepest = all.filter { it.startsWith("$old/") }.maxOfOrNull { depthOf(it) - depthOf(old) } ?: 0
+        if (depthOf(dest) + deepest > MAX_DEPTH) return false
+        fun remap(p: String) = when { p == old -> dest; p.startsWith("$old/") -> dest + p.substring(old.length); else -> p }
+        val p = Prefs(c)
+        p.cfolders = JSONArray(all.map { remap(it) })
+        val a = p.index
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i); val cf = o.optString("cf")
+            if (cf.isNotEmpty() && remap(cf) != cf) o.put("cf", remap(cf))
+        }
+        p.index = a
+        return true
+    }
+
+    fun renameFolder(c: Context, old: String, newName: String): Boolean = synchronized(lock) {
+        val n = newName.trim()
+        if (!validName(n)) false else relocate(c, old, join(parentOf(old), n))
+    }
+
+    /** [newParent] "" means top level. */
+    fun moveFolder(c: Context, path: String, newParent: String): Boolean = synchronized(lock) {
+        if (newParent == path || newParent.startsWith("$path/")) return@synchronized false
+        if (newParent.isNotEmpty() && newParent !in folders(c)) return@synchronized false
+        relocate(c, path, join(newParent, leafOf(path)))
+    }
+
+    /** Removes the folder and the folders inside it. Files are kept and move up to the parent folder. */
+    fun deleteFolder(c: Context, path: String) {
         synchronized(lock) {
             val p = Prefs(c)
-            p.cfolders = JSONArray(folders(c).filter { it != name })
+            val up = parentOf(path)
+            p.cfolders = JSONArray(folders(c).filter { it != path && !it.startsWith("$path/") })
             val a = p.index
-            for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.optString("cf") == name) o.remove("cf") }
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i); val cf = o.optString("cf")
+                if (cf == path || cf.startsWith("$path/")) { if (up.isEmpty()) o.remove("cf") else o.put("cf", up) }
+            }
             p.index = a
         }
+    }
+
+    /** Only the name shown in Vaultgram changes. The first original name is kept in "on" so "free up space" still matches. */
+    fun renameFile(c: Context, id: String, newName: String): Boolean {
+        val n = newName.trim()
+        if (n.isEmpty() || n.length > 120 || '/' in n) return false
+        edit(c, setOf(id)) { if (!it.has("on")) it.put("on", it.optString("n")); it.put("n", n) }
+        return true
     }
 
     // ---- disaster recovery ----

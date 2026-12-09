@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         Coil.setImageLoader(ImageLoader.Builder(this).components { add(VideoFrameDecoder.Factory()) }.crossfade(true).build())
         Look.load(this)
         TgClient.start(this)
+        pauseUntilAsked(this)
         handleShortcut(intent)
         setContent {
             VaultTheme {
@@ -124,6 +125,14 @@ fun mediaRequest(c: Context, uris: List<Uri>, mode: Int): IntentSenderRequest? {
     else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
     LaunchedEffect(Unit) { ask.launch(perms) }
+    val context = LocalContext.current
+    var askBackup by remember { mutableStateOf(!BackupConfig(context).asked) }
+    var backupScreen by remember { mutableStateOf(false) }
+    // wait for the Telegram sign-in, otherwise the question can't be acted on
+    if (askBackup && TgClient.step == TgStep.READY) BackupAsk(
+        onSetUp = { BackupConfig(context).asked = true; askBackup = false; backupScreen = true },
+        onLater = { BackupConfig(context).asked = true; askBackup = false })
+    if (backupScreen) BackupScreen { backupScreen = false; tick++ }
     LaunchedEffect(Nav.tab) { Nav.tab?.let { tab = it; Nav.tab = null } }
     val tabs = listOf("Photos" to Icons.Rounded.PhotoLibrary, "Files" to Icons.Rounded.Folder, "Cloud" to Icons.Rounded.Cloud, "Settings" to Icons.Rounded.Settings)
     Scaffold(containerColor = MaterialTheme.colorScheme.background, contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = {

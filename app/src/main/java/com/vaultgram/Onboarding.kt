@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.Coil
@@ -54,14 +55,15 @@ import org.json.JSONArray
 import java.io.File
 
 @Composable fun Onboarding(onDone: () -> Unit) {
-    val c = LocalContext.current; val p = remember { Prefs(c) }
+    val c = LocalContext.current
     var step by remember { mutableIntStateOf(0) }
     var granted by remember { mutableStateOf(hasAllFiles(c)) }
-    var auto by remember { mutableStateOf(true) }
+    var backup by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = hasAllFiles(c) }
     LaunchedEffect(step, granted) { while (step == 2 && !granted) { delay(1000); granted = hasAllFiles(c) } }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
             repeat(4) { i -> Box(Modifier.height(5.dp).weight(1f).clip(RoundedCornerShape(3.dp)).background(if (i <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)) }
@@ -72,21 +74,28 @@ import java.io.File
                     Icon(Icons.Rounded.Cloud, null, Modifier.size(56.dp))
                     Spacer(Modifier.height(20.dp))
                     Text("Vaultgram", style = MaterialTheme.typography.displaySmall)
-                    Text("A full file manager for your phone, backed by a private Telegram cloud that you own.", style = MaterialTheme.typography.titleMedium)
+                    Text("A full file manager for your phone, backed by a private Telegram cloud that you own.",
+                        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 26.sp))
                 }
                 listOf(
-                    Icons.Rounded.FolderOpen to "Browse every folder with tabs, search, archives and an editor",
-                    Icons.Rounded.CloudUpload to "Back up photos, videos and any file to your Telegram channel, any size",
-                    Icons.Rounded.Shield to "Encrypt before upload so Telegram only sees unreadable data",
-                    Icons.Rounded.Lock to "Private Vault, recycle bin, duplicate finder, Wi-Fi sharing and more"
-                ).forEach { (ic, line) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBubble(ic, MaterialTheme.colorScheme.primary)
-                        Text(line, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyMedium)
+                    Triple(Icons.Rounded.FolderOpen, "File manager", "Browse every folder with tabs, search, archives and an editor"),
+                    Triple(Icons.Rounded.CloudUpload, "Your own cloud", "Back up photos, music, documents and whole folders to your Telegram channel"),
+                    Triple(Icons.Rounded.Shield, "Encryption", "Encrypt before upload so Telegram only sees unreadable data"),
+                    Triple(Icons.Rounded.Lock, "Private tools", "Private Vault, recycle bin, duplicate finder, Wi-Fi sharing and more")
+                ).forEach { (ic, title, line) ->
+                    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconBubble(ic, MaterialTheme.colorScheme.primary)
+                            Column(Modifier.padding(start = 14.dp)) {
+                                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp))
+                                Text(line, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp))
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Button({ step = 1 }, Modifier.fillMaxWidth().height(52.dp)) { Text("Get started") }
+                Spacer(Modifier.height(4.dp))
+                Button({ step = 1 }, Modifier.fillMaxWidth().height(56.dp)) { Text("Get started", style = MaterialTheme.typography.titleMedium) }
             }
             1 -> {
                 Text("Log in to Telegram", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -108,7 +117,7 @@ import java.io.File
                     else ask.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
                 }, Modifier.fillMaxWidth()) { Text("Allow access") }
                 Row {
-                    TextButton({ step = 3 }) { Text(if (granted) "" else "Skip for now") }
+                    if (!granted) TextButton({ step = 3 }) { Text("Skip for now") }
                     Spacer(Modifier.weight(1f))
                     Button({ step = 3 }, enabled = granted) { Text("Next") }
                 }
@@ -117,9 +126,14 @@ import java.io.File
                 IconBubble(Icons.Rounded.CheckCircle, MaterialTheme.colorScheme.primary, 80.dp)
                 Text("You're all set", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(if (TgClient.step == TgStep.READY) "Telegram cloud is connected." else "You can connect Telegram later in Settings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Back up new photos and videos automatically", Modifier.weight(1f)); Switch(auto, { auto = it }) }
-                Button({ if (auto && TgClient.step == TgStep.READY) { p.sp.edit().putBoolean("auto", true).apply(); autoBackup(c, true) }; onDone() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Open Vaultgram") }
+                Text("Do you want to back up your files? Nothing is uploaded until you choose. You can change this later in Settings.")
+                if (TgClient.step == TgStep.READY) {
+                    Button({ backup = true }, Modifier.fillMaxWidth().height(52.dp)) { Text("Choose what to back up") }
+                    OutlinedButton({ BackupConfig(c).asked = true; onDone() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Open Vaultgram") }
+                } else Button({ onDone() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Open Vaultgram") }
             }
         }
     }
+    }
+    if (backup) BackupScreen { backup = false; BackupConfig(c).asked = true; onDone() }
 }
