@@ -106,7 +106,7 @@ object GImport {
 
     /** Signs in again with the saved client details to get every permission, keeping the same connection. Blocks: call off the main thread. */
     fun reauthorize(c: Context, conn: JSONObject): Boolean {
-        val fresh = OAuth.authorize(c.applicationContext, "gdrive", conn.optString("cid"), conn.optString("sec")) ?: return false
+        val fresh = OAuth.authorize(c.applicationContext, "gdrive", conn.optString("cid"), conn.optString("sec"), conn.optString("em")) ?: return false
         conn.put("at", fresh.optString("at")).put("exp", fresh.optLong("exp")).put("sc", fresh.optString("sc"))
         if (fresh.optString("rt").isNotEmpty()) conn.put("rt", fresh.optString("rt"))
         if (fresh.optString("em").isNotEmpty()) conn.put("em", fresh.optString("em"))

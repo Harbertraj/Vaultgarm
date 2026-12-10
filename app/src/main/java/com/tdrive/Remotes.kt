@@ -164,7 +164,7 @@ class RootRemote : Remote {
     override fun rename(path: String, newName: String) { check(); if (sh("mv ${q(path.trimEnd('/'))} ${q(siblingPath(path, newName).trimEnd('/'))}").first != 0) throw Exception("rename failed") }
 }
 
-// ------------------------------------------------------------------ OAuth sign-in (Dropbox, Google Drive, OneDrive)
+// ------------------------------------------------------------------ OAuth sign-in (Dropbox, Google Drive)
 
 object OAuth {
     const val PORT = 53682
@@ -175,16 +175,21 @@ object OAuth {
     val provs = linkedMapOf(
         "dropbox" to Prov("Dropbox", "https://www.dropbox.com/oauth2/authorize", "https://api.dropboxapi.com/oauth2/token", "", mapOf("token_access_type" to "offline"), false,
             "Create an app at dropbox.com/developers/apps (scoped access, full Dropbox). Enable files.metadata.read/write and files.content.read/write, add redirect URI $REDIRECT and paste the App key below."),
-        "gdrive" to Prov("Google Drive", "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/photospicker.mediaitems.readonly", mapOf("access_type" to "offline", "prompt" to "consent"), true,
-            "In Google Cloud Console enable the Google Drive API and the Google Photos Picker API, create an OAuth client of type Desktop app and paste its client ID and secret below. Allow both permissions when Google asks."),
-        "onedrive" to Prov("OneDrive", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize", "https://login.microsoftonline.com/common/oauth2/v2.0/token", "Files.ReadWrite offline_access", emptyMap(), false,
-            "In Azure Portal register an app (personal + work accounts), add a Mobile/desktop redirect URI $REDIRECT, allow public client flows and paste the Application (client) ID below.")
+        "gdrive" to Prov("Google Drive", "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/photospicker.mediaitems.readonly", mapOf("access_type" to "offline", "prompt" to "select_account consent"), true,
+            "In Google Cloud Console enable the Google Drive API and the Google Photos Picker API, create an OAuth client of type Desktop app and paste its client ID and secret below. Allow both permissions when Google asks.")
     )
+
+    /** App keys built into this build (from local.properties). null = not set, so the user has to enter their own. */
+    fun builtIn(kind: String): Pair<String, String>? = when (kind) {
+        "gdrive" -> if (BuildConfig.GOOGLE_CLIENT_ID.isNotBlank() && BuildConfig.GOOGLE_CLIENT_SECRET.isNotBlank()) BuildConfig.GOOGLE_CLIENT_ID to BuildConfig.GOOGLE_CLIENT_SECRET else null
+        "dropbox" -> if (BuildConfig.DROPBOX_APP_KEY.isNotBlank()) BuildConfig.DROPBOX_APP_KEY to "" else null
+        else -> null
+    }
 
     private fun b64(b: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(b)
 
     /** Blocks until the browser sign-in finishes (3 min max). Returns the saved-connection JSON, or null. */
-    fun authorize(c: Context, kind: String, clientId: String, secret: String): JSONObject? {
+    fun authorize(c: Context, kind: String, clientId: String, secret: String, hint: String = ""): JSONObject? {
         val p = provs[kind] ?: return null
         val verifier = b64(ByteArray(48).also { SecureRandom().nextBytes(it) })
         val challenge = b64(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
@@ -196,6 +201,8 @@ object OAuth {
                 .appendQueryParameter("redirect_uri", REDIRECT).appendQueryParameter("code_challenge", challenge)
                 .appendQueryParameter("code_challenge_method", "S256").appendQueryParameter("state", state)
             if (p.scope.isNotEmpty()) ub.appendQueryParameter("scope", p.scope)
+            // pre-fills the e-mail on Google's login page (which also accepts a phone number)
+            if (hint.isNotBlank() && kind == "gdrive") ub.appendQueryParameter("login_hint", hint.trim())
             p.extra.forEach { (k, v) -> ub.appendQueryParameter(k, v) }
             c.startActivity(Intent(Intent.ACTION_VIEW, ub.build()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             server.soTimeout = 180000
@@ -328,34 +335,6 @@ class DriveRemote(c: Context, conn: JSONObject) : OAuthRemote(c, conn) {
         call(req(api).post(json(JSONObject().put("name", name).put("mimeType", folder).put("parents", JSONArray().put(parent)))).build())
     }
     override fun rename(path: String, newName: String) { call(req("$api/${path.trimEnd('/')}").patch(json(JSONObject().put("name", newName))).build()) }
-}
-
-class OneDriveRemote(c: Context, conn: JSONObject) : OAuthRemote(c, conn) {
-    private val g = "https://graph.microsoft.com/v1.0/me/drive"
-    private fun item(path: String): String { val t = path.trimEnd('/'); return if (t.isEmpty()) "root" else "root:" + enc(t) + ":" }
-
-    override fun list(path: String): List<RItem> {
-        val out = mutableListOf<RItem>(); var url: String? = "$g/${item(path)}/children?\$top=200"
-        while (url != null) {
-            val j = JSONObject(call(req(url).get().build()))
-            val a = j.optJSONArray("value") ?: JSONArray()
-            for (i in 0 until a.length()) { val e = a.getJSONObject(i); val dir = e.has("folder"); out += RItem(e.getString("name"), path.trimEnd('/') + "/" + e.getString("name") + (if (dir) "/" else ""), dir, e.optLong("size")) }
-            url = j.optString("@odata.nextLink").ifEmpty { null }
-        }
-        return out.sortedWith(compareBy({ !it.dir }, { it.name.lowercase() }))
-    }
-    override fun download(path: String, out: OutputStream) {
-        http.newCall(req("$g/${item(path)}/content").get().build()).execute().use { if (!it.isSuccessful) throw Exception("HTTP ${it.code}"); it.body!!.byteStream().copyTo(out) }
-    }
-    override fun upload(path: String, ins: InputStream, len: Long) {
-        http.newCall(req("$g/${item(path)}/content").put(streamBody(ins, len)).build()).execute().use { if (!it.isSuccessful) throw Exception("HTTP ${it.code} (files over 250 MB aren't supported)") }
-    }
-    override fun delete(path: String, dir: Boolean) { call(req("$g/${item(path)}").delete().build()) }
-    override fun mkdir(path: String) {
-        val parent = path.substringBeforeLast('/'); val name = path.substringAfterLast('/')
-        call(req("$g/${item(parent)}/children").post(json(JSONObject().put("name", name).put("folder", JSONObject()).put("@microsoft.graph.conflictBehavior", "fail"))).build())
-    }
-    override fun rename(path: String, newName: String) { call(req("$g/${item(path)}").patch(json(JSONObject().put("name", newName))).build()) }
 }
 
 // ------------------------------------------------------------------ FTP server

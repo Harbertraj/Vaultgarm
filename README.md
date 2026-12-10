@@ -66,13 +66,13 @@ Files backed up earlier with a bot still download, as long as the app keeps its 
 - Search with type, size and date filters. Storage analyzer. Duplicate finder.
 - Apps manager (open, back up APK, app info, uninstall).
 - Wi-Fi share: read-only web server with a random link code.
-- Network & cloud: FTP, SFTP, SMB, WebDAV, Dropbox, Google Drive, OneDrive and a root file system (browse, download, upload, rename, delete, new folder).
+- Network & cloud: FTP, SFTP, SMB, WebDAV, Dropbox, Google Drive and a root file system (browse, download, upload, rename, delete, new folder).
 - FTP server: share this phone's files with any FTP client over Wi-Fi (login required).
 - Any file can be backed up to Telegram, with optional encryption.
 - Themes: accent colour, light/dark/system, AMOLED black.
 
 **4.0 notes**
-- Cloud drives sign in through your browser and need *your own* app credentials (Dropbox app key, Google Drive desktop OAuth client ID + secret, OneDrive client ID). The in-app help text lists the exact steps. Redirect URI: `http://localhost:53682/`.
+- Cloud drives sign in through your browser and need *your own* app credentials (Dropbox app key, Google Drive desktop OAuth client ID + secret). The in-app help text lists the exact steps. Redirect URI: `http://localhost:53682/`.
 - Root explorer only works on a rooted phone (it uses `su`).
 - SFTP does not check the server's host key.
 ## 4.1: MiXplorer-style one-tap selection

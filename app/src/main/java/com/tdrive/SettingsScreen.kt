@@ -97,7 +97,7 @@ import java.util.*
 
             SectionCard("Connected drives", Icons.Rounded.Dns) {
                 val drives = remember(ver, netOpen) { Net.all(c) }
-                Text("Add a Google account to copy its Drive files and Google Photos into your cloud, filtered by photos, videos, songs or files. Other drives (Dropbox, OneDrive, FTP, SFTP, SMB, WebDAV) are added here too.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Sign in to a Google account (Gmail address or phone number) to copy its Drive files and Google Photos into your cloud, filtered by photos, videos, songs or files. Dropbox, FTP, SFTP, SMB and WebDAV are added here too. You sign in on the provider's own page, so TDrive never sees your password.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 drives.forEach { o ->
                     VRow(headlineContent = { Text(o.optString("n"), maxLines = 1) },
                         supportingContent = { Text(Net.label(o.optString("t")), maxLines = 1) },

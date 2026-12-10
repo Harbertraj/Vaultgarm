@@ -14,6 +14,11 @@ android {
     defaultConfig { applicationId = "com.tdrive"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "4.0"
         buildConfigField("int", "TG_API_ID", (local.getProperty("TG_API_ID") ?: "0").trim())
         buildConfigField("String", "TG_API_HASH", "\"${(local.getProperty("TG_API_HASH") ?: "").trim()}\"")
+        // One-tap sign-in for Google Drive / Dropbox. Register the app once (see docs/ACCOUNT_SIGN_IN.md) and put the keys in local.properties.
+        // With these set, users only see the provider's own login page and never have to type a client ID.
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${(local.getProperty("GOOGLE_CLIENT_ID") ?: "").trim()}\"")
+        buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"${(local.getProperty("GOOGLE_CLIENT_SECRET") ?: "").trim()}\"")
+        buildConfigField("String", "DROPBOX_APP_KEY", "\"${(local.getProperty("DROPBOX_APP_KEY") ?: "").trim()}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     buildFeatures { compose = true; buildConfig = true }

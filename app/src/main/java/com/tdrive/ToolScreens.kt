@@ -359,12 +359,13 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
     var type by remember { mutableStateOf("webdav") }; var name by remember { mutableStateOf("") }; var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("21") }; var user by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }; var start by remember { mutableStateOf("") }
     var domain by remember { mutableStateOf("") }; var cid by remember { mutableStateOf("") }; var secret by remember { mutableStateOf("") }; var signing by remember { mutableStateOf(false) }
-    val types = listOf("webdav", "ftp", "sftp", "smb", "root", "dropbox", "gdrive", "onedrive")
+    var hint by remember { mutableStateOf("") }
+    val types = listOf("webdav", "ftp", "sftp", "smb", "root", "dropbox", "gdrive")
     val cloud = OAuth.provs[type]
-    fun reset() { name = ""; host = ""; user = ""; pass = ""; start = ""; domain = ""; cid = ""; secret = ""; add = false; ver++ }
+    fun reset() { name = ""; host = ""; user = ""; pass = ""; start = ""; domain = ""; cid = ""; secret = ""; hint = ""; add = false; ver++ }
     FullDialog("Network & cloud", onClose, { IconButton({ add = true }) { Icon(Icons.Rounded.Add, "Add connection") } }) {
         Column(Modifier.fillMaxSize()) {
-            Text("FTP, SFTP, SMB, WebDAV, Dropbox, Google Drive, OneDrive and the root file system (rooted phones). Passwords and sign-in tokens are stored on this phone only.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("FTP, SFTP, SMB, WebDAV, Dropbox, Google Drive and the root file system (rooted phones). Passwords and sign-in tokens are stored on this phone only.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (list.isEmpty()) EmptyState(Icons.Rounded.Dns, "No connections yet", "Tap + to add one.")
             LazyColumn { items(list, key = { it.optString("id") }) { o ->
                 VRow(modifier = Modifier.clickable { open = o },                    headlineContent = { Text(o.optString("n"), maxLines = 1) }, supportingContent = { Text(Net.label(o.optString("t")) + if (o.optString("h").isNotEmpty() && OAuth.provs[o.optString("t")] == null) " · " + o.optString("h") else "", maxLines = 1) },
@@ -384,9 +385,19 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
             OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
             if (type == "root") Text("Needs a rooted phone. Android will ask you to grant root the first time you open it.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else if (cloud != null) {
-                Text(cloud.help, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(cid, { cid = it.trim() }, singleLine = true, label = { Text("Client ID / App key") })
-                if (cloud.needsSecret) OutlinedTextField(secret, { secret = it.trim() }, singleLine = true, label = { Text("Client secret") })
+                if (OAuth.builtIn(type) != null) {
+                    // normal account login: the provider's own page opens, where the user signs in (and may add a second step)
+                    Text(when (type) {
+                        "gdrive" -> "Tap Sign in. Google's page opens: sign in with your Gmail address or phone number and password, then allow access. TDrive never sees your password."
+                        else -> "Tap Sign in. Dropbox's page opens: sign in with your e-mail and password (or with Google), then allow access. TDrive never sees your password."
+                    }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(cloud.help, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(cid, { cid = it.trim() }, singleLine = true, label = { Text("Client ID / App key") })
+                    if (cloud.needsSecret) OutlinedTextField(secret, { secret = it.trim() }, singleLine = true, label = { Text("Client secret") })
+                }
+                if (type == "gdrive") OutlinedTextField(hint, { hint = it.trim() }, singleLine = true, label = { Text("Gmail address (optional, fills in the login page)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
             } else {
                 OutlinedTextField(host, { host = it }, singleLine = true, label = { Text(when (type) { "ftp", "sftp" -> "Host (192.168.1.5)"; "smb" -> "smb://192.168.1.5/share/"; else -> "URL (https://host/remote.php/dav/files/me/)" }) })
                 if (type == "ftp" || type == "sftp") OutlinedTextField(port, { port = it.filter(Char::isDigit) }, singleLine = true, label = { Text("Port") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -401,10 +412,12 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
             if (signing) return@TextButton
             if (type == "root") { Net.add(c, JSONObject().put("t", "root").put("n", name.ifBlank { "Root file system" })); reset() }
             else if (cloud != null) {
-                if (cid.isBlank() || (cloud.needsSecret && secret.isBlank())) toast(c, "Enter the client details first") else {
+                val built = OAuth.builtIn(type)
+                val useId = built?.first ?: cid; val useSecret = built?.second ?: secret
+                if (useId.isBlank() || (cloud.needsSecret && useSecret.isBlank())) toast(c, "Enter the client details first") else {
                     signing = true
                     scope.launch {
-                        val r = withContext(Dispatchers.IO) { OAuth.authorize(c.applicationContext, type, cid, secret) }
+                        val r = withContext(Dispatchers.IO) { OAuth.authorize(c.applicationContext, type, useId, useSecret, hint) }
                         signing = false
                         if (r == null) toast(c, "Sign-in failed or timed out") else {
                             Net.add(c, r.put("n", name.ifBlank { r.optString("em").ifBlank { cloud.label } }))

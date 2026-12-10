@@ -512,7 +512,7 @@ class FtpRemote(private val host: String, private val port: Int, private val use
     override fun close() { try { if (ftp.isConnected) { ftp.logout(); ftp.disconnect() } } catch (_: Exception) {} }
 }
 
-/** Saved connections live in prefs as JSON: {id, t: webdav|ftp|sftp|smb|root|dropbox|gdrive|onedrive, n, h, p, u, w, d, ...} */
+/** Saved connections live in prefs as JSON: {id, t: webdav|ftp|sftp|smb|root|dropbox|gdrive, n, h, p, u, w, d, ...} */
 object Net {
     fun all(c: Context): List<JSONObject> = Prefs(c).sp.getString("net", "[]").let { s -> JSONArray(s).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
     private fun save(c: Context, l: List<JSONObject>) { Prefs(c).sp.edit().putString("net", JSONArray(l).toString()).apply() }
@@ -531,7 +531,6 @@ object Net {
         "root" -> RootRemote() to "/"
         "dropbox" -> DropboxRemote(c, o) to "/"
         "gdrive" -> DriveRemote(c, o) to "root"
-        "onedrive" -> OneDriveRemote(c, o) to "/"
         else -> WebDav(o.optString("h"), o.optString("u"), o.optString("w")).let { it to (o.optString("d").ifEmpty { it.startPath }) }
     }
 }
