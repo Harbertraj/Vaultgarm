@@ -56,6 +56,8 @@ import java.util.*
     var oldPin by remember { mutableStateOf("") }; var newPin by remember { mutableStateOf("") }
     var ver by remember { mutableIntStateOf(0) }; var dlg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
+    var netOpen by remember { mutableStateOf(false) }
+    var importFor by remember { mutableStateOf<JSONObject?>(null) }
     val stats = remember(ver) { Cloud.entries(c) }
     val live = stats.filter { !it.inTrash }
 
@@ -91,6 +93,18 @@ import java.util.*
             SectionCard("Backup & sync", Icons.Rounded.CloudUpload) {
                 Text("Choose file types, folders, schedule, Wi-Fi and battery rules.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button({ backup = true }, Modifier.fillMaxWidth()) { Text("Open backup settings") }
+            }
+
+            SectionCard("Connected drives", Icons.Rounded.Dns) {
+                val drives = remember(ver, netOpen) { Net.all(c) }
+                Text("Add a Google account to copy its Drive files and Google Photos into your cloud, filtered by photos, videos, songs or files. Other drives (Dropbox, OneDrive, FTP, SFTP, SMB, WebDAV) are added here too.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                drives.forEach { o ->
+                    VRow(headlineContent = { Text(o.optString("n"), maxLines = 1) },
+                        supportingContent = { Text(Net.label(o.optString("t")), maxLines = 1) },
+                        leadingContent = { Icon(Icons.Rounded.Dns, null, tint = MaterialTheme.colorScheme.primary) },
+                        trailingContent = { if (o.optString("t") == "gdrive") TextButton({ importFor = o }) { Text("Import") } })
+                }
+                Button({ netOpen = true }, Modifier.fillMaxWidth()) { Text(if (drives.isEmpty()) "Add a drive" else "Add or manage drives") }
             }
 
             SectionCard("Appearance", Icons.Rounded.Palette) {
@@ -152,6 +166,8 @@ import java.util.*
         }
     }
 
+    if (netOpen) NetworkTool { netOpen = false; ver++ }
+    importFor?.let { GoogleImportDialog(it) { importFor = null } }
     if (backup) BackupScreen { backup = false; enc = p.encOn; ver++ }
     if (dlg == "changePass") Confirm("Change passphrase?", "Files already encrypted with the old passphrase can only be opened with the old one. Keep it somewhere safe.", "Change", { savePass() }, { dlg = null })
 }

@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -226,7 +227,19 @@ import java.util.*
                     }
                 }
                 groups.forEach { (day, list) ->
-                    item(span = { GridItemSpan(maxLineSpan) }) { Text(day, Modifier.padding(8.dp, 14.dp, 8.dp, 6.dp), style = MaterialTheme.typography.titleMedium) }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(day, Modifier.weight(1f).padding(8.dp, 14.dp, 8.dp, 6.dp), style = MaterialTheme.typography.titleMedium)
+                            // while selecting, a check box at the right end selects or clears that whole day
+                            if (sel.isNotEmpty()) {
+                                val keys = list.map { it.key }
+                                val n = keys.count { it in sel }
+                                TriStateCheckbox(
+                                    state = when { n == 0 -> ToggleableState.Off; n == keys.size -> ToggleableState.On; else -> ToggleableState.Indeterminate },
+                                    onClick = { sel = if (n == keys.size) sel - keys.toSet() else sel + keys })
+                            }
+                        }
+                    }
                     items(list, key = { it.key }) { m ->
                         Thumb(m, m.key in fav, m.key in done, m.key in sel,
                             { if (sel.isNotEmpty() || view == "trash") sel = if (m.key in sel) sel - m.key else sel + m.key else viewer = pics to pics.indexOf(m) },

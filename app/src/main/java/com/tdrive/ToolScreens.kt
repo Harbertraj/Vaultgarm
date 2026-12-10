@@ -354,6 +354,7 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
 @Composable fun NetworkTool(onClose: () -> Unit) {
     val c = LocalContext.current; val scope = rememberCoroutineScope()
     var ver by remember { mutableIntStateOf(0) }; var add by remember { mutableStateOf(false) }; var open by remember { mutableStateOf<JSONObject?>(null) }
+    var importFor by remember { mutableStateOf<JSONObject?>(null) }   // Google account to import from
     val list = remember(ver) { Net.all(c) }
     var type by remember { mutableStateOf("webdav") }; var name by remember { mutableStateOf("") }; var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("21") }; var user by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }; var start by remember { mutableStateOf("") }
@@ -368,7 +369,10 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
             LazyColumn { items(list, key = { it.optString("id") }) { o ->
                 VRow(modifier = Modifier.clickable { open = o },                    headlineContent = { Text(o.optString("n"), maxLines = 1) }, supportingContent = { Text(Net.label(o.optString("t")) + if (o.optString("h").isNotEmpty() && OAuth.provs[o.optString("t")] == null) " · " + o.optString("h") else "", maxLines = 1) },
                     leadingContent = { Icon(Icons.Rounded.Dns, null, tint = MaterialTheme.colorScheme.primary) },
-                    trailingContent = { IconButton({ Net.remove(c, o.optString("id")); ver++ }) { Icon(Icons.Rounded.Delete, "Remove") } })
+                    trailingContent = { Row {
+                        if (o.optString("t") == "gdrive") IconButton({ importFor = o }) { Icon(Icons.Rounded.CloudDownload, "Import from Google") }
+                        IconButton({ Net.remove(c, o.optString("id")); ver++ }) { Icon(Icons.Rounded.Delete, "Remove") }
+                    } })
             } }
         }
     }
@@ -402,7 +406,12 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { OAuth.authorize(c.applicationContext, type, cid, secret) }
                         signing = false
-                        if (r == null) toast(c, "Sign-in failed or timed out") else { Net.add(c, r.put("n", name.ifBlank { cloud.label })); reset() }
+                        if (r == null) toast(c, "Sign-in failed or timed out") else {
+                            Net.add(c, r.put("n", name.ifBlank { r.optString("em").ifBlank { cloud.label } }))
+                            // a Google account can be imported from right away (Drive and Google Photos)
+                            if (type == "gdrive") importFor = r
+                            reset()
+                        }
                     }
                 }
             }
@@ -412,6 +421,7 @@ object FtpState { var server by mutableStateOf<SimpleFtpServer?>(null) }
             }
         }) { Text(if (cloud != null) "Sign in" else "Save") } }, dismissButton = { TextButton({ if (!signing) add = false }) { Text("Cancel") } })
     open?.let { RemoteBrowser(it) { open = null } }
+    importFor?.let { GoogleImportDialog(it) { importFor = null } }
 }
 
 @Composable fun RemoteBrowser(conn: JSONObject, onClose: () -> Unit) {

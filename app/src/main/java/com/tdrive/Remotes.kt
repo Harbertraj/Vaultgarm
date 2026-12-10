@@ -175,8 +175,8 @@ object OAuth {
     val provs = linkedMapOf(
         "dropbox" to Prov("Dropbox", "https://www.dropbox.com/oauth2/authorize", "https://api.dropboxapi.com/oauth2/token", "", mapOf("token_access_type" to "offline"), false,
             "Create an app at dropbox.com/developers/apps (scoped access, full Dropbox). Enable files.metadata.read/write and files.content.read/write, add redirect URI $REDIRECT and paste the App key below."),
-        "gdrive" to Prov("Google Drive", "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://www.googleapis.com/auth/drive", mapOf("access_type" to "offline", "prompt" to "consent"), true,
-            "In Google Cloud Console enable the Drive API, create an OAuth client of type Desktop app and paste its client ID and secret below."),
+        "gdrive" to Prov("Google Drive", "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/photospicker.mediaitems.readonly", mapOf("access_type" to "offline", "prompt" to "consent"), true,
+            "In Google Cloud Console enable the Google Drive API and the Google Photos Picker API, create an OAuth client of type Desktop app and paste its client ID and secret below. Allow both permissions when Google asks."),
         "onedrive" to Prov("OneDrive", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize", "https://login.microsoftonline.com/common/oauth2/v2.0/token", "Files.ReadWrite offline_access", emptyMap(), false,
             "In Azure Portal register an app (personal + work accounts), add a Mobile/desktop redirect URI $REDIRECT, allow public client flows and paste the Application (client) ID below.")
     )
@@ -212,10 +212,17 @@ object OAuth {
             val j = tokenCall(p, clientId, secret, form) ?: return null
             return JSONObject().put("t", kind).put("h", p.label).put("cid", clientId).put("sec", secret)
                 .put("at", j.getString("access_token")).put("rt", j.optString("refresh_token")).put("exp", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000)
+                .put("sc", j.optString("scope")).put("em", if (kind == "gdrive") googleEmail(j.getString("access_token")) else "")
         } catch (_: Exception) {
             return null
         } finally { try { server?.close() } catch (_: Exception) {} }
     }
+
+    /** The Google account's e-mail address (shown as the connection's name). Empty when it can't be read. */
+    private fun googleEmail(token: String): String = try {
+        val r = Request.Builder().url("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)").header("Authorization", "Bearer $token").build()
+        dHttp.newCall(r).execute().use { JSONObject(it.body!!.string()).optJSONObject("user")?.optString("emailAddress") ?: "" }
+    } catch (_: Exception) { "" }
 
     fun tokenCall(p: Prov, clientId: String, secret: String, form: FormBody.Builder): JSONObject? = try {
         form.add("client_id", clientId)
@@ -239,6 +246,9 @@ abstract class OAuthRemote(protected val ctx: Context, protected val conn: JSONO
         }
         conn.optString("at")
     }
+
+    /** A valid access token (refreshed and saved when it has expired). */
+    fun accessToken(): String = token()
 
     protected fun req(url: String): Request.Builder = Request.Builder().url(url).header("Authorization", "Bearer " + token())
     protected fun json(o: JSONObject) = o.toString().toRequestBody("application/json".toMediaType())

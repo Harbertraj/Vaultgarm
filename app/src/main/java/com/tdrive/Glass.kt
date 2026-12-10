@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -36,10 +37,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -130,6 +134,27 @@ private const val SQUASH = 0.5f
 /** Bottom inset the floating bar stands on: system navigation inset, never less than a gesture bar's. */
 @Composable fun dockBottomInset(): androidx.compose.ui.unit.Dp =
     maxOf(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), GESTURE_BAR_FLOOR) + DOCK_LIFT
+
+@Suppress("DEPRECATION")
+private fun realScreenHeight(c: android.content.Context): Int {
+    val m = android.util.DisplayMetrics()
+    (c.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealMetrics(m)
+    return m.heightPixels
+}
+
+/**
+ * Some phones lay a full-screen dialog (a photo viewer) out lower than the visible screen, which cuts off the bar at its bottom.
+ * Put this on the root of the dialog's content: [onGap] gets how far (in dp) the window reaches below the screen,
+ * so the bar can add it to [dockBottomInset] and stand exactly where the floating dock stands.
+ */
+fun Modifier.trackWindowOverflow(onGap: (Dp) -> Unit): Modifier = composed {
+    val view = LocalView.current; val density = LocalDensity.current
+    onGloballyPositioned {
+        val top = IntArray(2); view.getLocationOnScreen(top)
+        val over = (top[1] + view.height - realScreenHeight(view.context)).coerceAtLeast(0)
+        onGap(with(density) { over.toDp() })
+    }
+}
 
 /**
  * Floating bottom bar, styled like BitChord's: one full-width glass pill with the tabs inside, a selection

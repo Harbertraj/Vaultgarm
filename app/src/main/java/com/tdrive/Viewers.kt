@@ -75,8 +75,9 @@ import java.io.File
  */
 @Composable fun FullDialog(title: String, onClose: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable RowScope.() -> Unit)? = null, content: @Composable () -> Unit) {
     HideDockWhileShown()
+    var gap by remember { mutableStateOf(0.dp) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize().trackWindowOverflow { gap = it }, color = MaterialTheme.colorScheme.background) {
             Column {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     GlassIconButton(Icons.Rounded.ArrowBack, "Back", onClick = onClose)
@@ -84,7 +85,7 @@ import java.io.File
                     actions()
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().then(if (bottom == null) Modifier.navigationBarsPadding() else Modifier)) { content() }
-                if (bottom != null) Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp), Alignment.Center) { GlassBar(content = bottom) }
+                if (bottom != null) Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = dockBottomInset() + gap), Alignment.Center) { GlassBar(content = bottom) }
             }
         }
     }
@@ -214,7 +215,8 @@ private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val st = rememberPagerState(initialPage = start, pageCount = { files.size })
         val cur = files[st.currentPage]
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        var gap by remember { mutableStateOf(0.dp) }
+        Box(Modifier.fillMaxSize().background(Color.Black).trackWindowOverflow { gap = it }) {
             HorizontalPager(st) { i ->
                 var sc by remember { mutableFloatStateOf(1f) }; var off by remember { mutableStateOf(Offset.Zero) }
                 Box(Modifier.fillMaxSize()
@@ -232,7 +234,7 @@ private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(
                 }
             }
             AnimatedVisibility(ui, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-                Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.6f)))).navigationBarsPadding().padding(top = 28.dp, bottom = 14.dp), Alignment.Center) {
+                Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.6f)))).padding(top = 28.dp, bottom = dockBottomInset() + gap), Alignment.Center) {
                     GlassBar {
                         GlassAction(Icons.Rounded.Share, "Share") { shareFiles(c, listOf(cur)) }
                         GlassAction(Icons.Rounded.OpenInNew, "Open with") { openExternal(c, cur) }

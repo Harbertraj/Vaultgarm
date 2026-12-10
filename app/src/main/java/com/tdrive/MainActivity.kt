@@ -273,7 +273,8 @@ fun shareMedia(c: Context, m: Media) {
         val cur = list[st.currentPage]
         val backedUp = cur.key in done
         fun addTo(n: String) { Albums.add(c, n, listOf(cur.key)); menu = false; onChange(false); toast(c, "Added to $n") }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        var gap by remember { mutableStateOf(0.dp) }
+        Box(Modifier.fillMaxSize().background(Color.Black).trackWindowOverflow { gap = it }) {
             HorizontalPager(st) { i ->
                 val m = list[i]
                 var sc by remember { mutableFloatStateOf(1f) }
@@ -309,7 +310,7 @@ fun shareMedia(c: Context, m: Media) {
 
             // bottom: one glass bar with the actions, like Google Photos
             AnimatedVisibility(ui, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-                Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.6f)))).navigationBarsPadding().padding(top = 28.dp, bottom = 14.dp), Alignment.Center) {
+                Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.6f)))).padding(top = 28.dp, bottom = dockBottomInset() + gap), Alignment.Center) {
                     GlassBar {
                         GlassAction(Icons.Rounded.Share, "Share") { shareMedia(c, cur) }
                         GlassAction(if (cur.key in fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", tint = if (cur.key in fav) Rose else Color.Unspecified) {
