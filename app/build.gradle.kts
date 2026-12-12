@@ -11,7 +11,7 @@ val local = Properties().apply { rootProject.file("local.properties").takeIf { i
 android {
     namespace = "com.tdrive"
     compileSdk = 35
-    defaultConfig { applicationId = "com.tdrive"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "4.0"
+    defaultConfig { applicationId = "com.tdrive"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.0.1-beta"
         buildConfigField("int", "TG_API_ID", (local.getProperty("TG_API_ID") ?: "0").trim())
         buildConfigField("String", "TG_API_HASH", "\"${(local.getProperty("TG_API_HASH") ?: "").trim()}\"")
         // One-tap sign-in for Google Drive / Dropbox. Register the app once (see docs/ACCOUNT_SIGN_IN.md) and put the keys in local.properties.

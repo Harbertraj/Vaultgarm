@@ -59,7 +59,7 @@ object TgClient {
                 databaseEncryptionKey = ByteArray(0)
                 useFileDatabase = true; useChatInfoDatabase = true; useMessageDatabase = true
                 apiId = BuildConfig.TG_API_ID; apiHash = BuildConfig.TG_API_HASH
-                systemLanguageCode = "en"; deviceModel = Build.MODEL; systemVersion = Build.VERSION.RELEASE; applicationVersion = "4.0"
+                systemLanguageCode = "en"; deviceModel = Build.MODEL; systemVersion = Build.VERSION.RELEASE; applicationVersion = BuildConfig.VERSION_NAME
             })
             is TdApi.AuthorizationStateWaitPhoneNumber -> { signedIn(false); step = TgStep.PHONE }
             is TdApi.AuthorizationStateWaitCode -> step = TgStep.CODE
