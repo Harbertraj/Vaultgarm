@@ -1,0 +1,219 @@
+name: Automated Android Release + Delta Updates
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to create/release (for example v4.0 or v4.0.1). Number must match versionName in app/build.gradle.kts
+        required: true
+        type: string
+      move_existing_tag:
+        description: If the tag already exists on an older commit and has no Release, move it to the branch being built
+        required: false
+        default: false
+        type: boolean
+      release_notes:
+        description: Optional release notes (overrides RELEASE_NOTES.md; leave empty to use that file)
+        required: false
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: tdrive-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ANDROID_HOME: ${{ vars.ANDROID_HOME || '/usr/local/lib/android/sdk' }}
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseG1GC -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # Manual runs build the branch they were started from (main) and create the tag afterwards;
+          # tag pushes build the pushed tag.
+          ref: ${{ github.ref }}
+      - name: Resolve tag
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then TAG="$INPUT_TAG"; else TAG="$GITHUB_REF_NAME"; fi
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){1,3}(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Invalid tag $TAG"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Detect existing Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::Release $TAG already exists; its notes, APKs and patches will be replaced."
+            echo "REPLACE_RELEASE=1" >> "$GITHUB_ENV"
+          fi
+      - name: Check version and tag before building
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          MOVE_TAG: ${{ inputs.move_existing_tag }}
+        shell: bash
+        run: |
+          GRADLE_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          TAG_NUM=$(echo "${TAG#v}" | sed 's/^\.//' | cut -d- -f1)
+          GRADLE_NUM=$(echo "$GRADLE_VERSION" | cut -d- -f1)
+          echo "Tag $TAG, Gradle versionName $GRADLE_VERSION"
+          if [ "$TAG_NUM" != "$GRADLE_NUM" ]; then
+            echo "::error::Tag $TAG does not match versionName $GRADLE_VERSION in app/build.gradle.kts. Update versionName/versionCode, push to main, then run again."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            REMOTE_SHA=$(git ls-remote --tags origin "refs/tags/$TAG^{}" | cut -f1)
+            [ -n "$REMOTE_SHA" ] || REMOTE_SHA=$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)
+            # A release being replaced takes its tag with it (see the publish step).
+            if [ "${REPLACE_RELEASE:-}" != 1 ] && [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" != "$GITHUB_SHA" ]; then
+              if [ "$MOVE_TAG" = true ]; then
+                echo "Tag $TAG exists at $REMOTE_SHA; it will be moved to $GITHUB_SHA."
+                echo "MOVE_TAG_NOW=1" >> "$GITHUB_ENV"
+              else
+                echo "::error::Tag $TAG already exists on another commit ($REMOTE_SHA), not the build commit ($GITHUB_SHA). Re-run with move_existing_tag enabled, or use a new tag."
+                exit 1
+              fi
+            fi
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+          accept-android-sdk-licenses: true
+          packages: platform-tools
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Require production signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Missing required secret $name"; exit 1; fi
+          done
+      - name: Prepare private configuration
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/tdrive-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          {
+            printf 'RELEASE_STORE_FILE=%s\n' "$KEYSTORE_PATH"
+            printf 'RELEASE_STORE_PASSWORD=%s\n' "$RELEASE_STORE_PASSWORD"
+            printf 'RELEASE_KEY_ALIAS=%s\n' "$RELEASE_KEY_ALIAS"
+            printf 'RELEASE_KEY_PASSWORD=%s\n' "$RELEASE_KEY_PASSWORD"
+            printf 'TG_API_ID=%s\n' "${TG_API_ID:-0}"
+            printf 'TG_API_HASH=%s\n' "$TG_API_HASH"
+            printf 'GOOGLE_CLIENT_ID=%s\n' "$GOOGLE_CLIENT_ID"
+            printf 'GOOGLE_CLIENT_SECRET=%s\n' "$GOOGLE_CLIENT_SECRET"
+            printf 'DROPBOX_APP_KEY=%s\n' "$DROPBOX_APP_KEY"
+          } > local.properties
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Validate workflow generator syntax
+        run: |
+          python3 -m py_compile tools/delta_release.py
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/release.yml")'
+      - name: Build existing release variant
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace --build-cache --max-workers=2
+      - name: Verify APK set (arm64-v8a, armeabi-v7a, x86_64, universal)
+        run: |
+          ls -l app/build/outputs/apk/release/*.apk
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            f=$(ls app/build/outputs/apk/release/TDrive-*-"$abi"-release.apk 2>/dev/null | wc -l)
+            [ "$f" = 1 ] || { echo "::error::Expected exactly one $abi release APK, found $f"; exit 1; }
+          done
+      - name: Checkout APK patch engine
+        uses: actions/checkout@v4
+        with:
+          repository: cundong/SmartAppUpdates
+          ref: f0faa3633135613bba4a34fc096eb76cb2d4144d
+          path: tools/SmartAppUpdates
+          persist-credentials: false
+      - name: Build APK patch CLI
+        working-directory: tools/SmartAppUpdates
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :server:build --no-daemon --stacktrace
+          test -s ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar
+      - name: Generate and verify delta patches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATCHER_JAR: tools/SmartAppUpdates/ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar
+          BUILD_TOOLS: ${{ env.ANDROID_HOME }}/build-tools/35.0.0
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_NOTES_INPUT: ${{ inputs.release_notes }}
+        run: |
+          python3 tools/delta_release.py prepare \
+            --apk-dir app/build/outputs/apk/release --output-dir dist \
+            --patcher "$PATCHER_JAR" --aapt "$BUILD_TOOLS/aapt" \
+            --apksigner "$BUILD_TOOLS/apksigner" --repository "$GITHUB_REPOSITORY" \
+            --tag "$RELEASE_TAG" --release-notes "$RELEASE_NOTES_INPUT" \
+            --notes-file RELEASE_NOTES.md
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${REPLACE_RELEASE:-}" != 1 ]; then
+            if [ "${MOVE_TAG_NOW:-}" = 1 ]; then
+              git push origin --delete "refs/tags/$TAG"
+            fi
+            # --target creates the tag at the built commit when it does not exist yet.
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file dist/.release-notes.md
+            exit 0
+          fi
+          # Replace in place. This runs only after the build and patches succeeded, so a failed build leaves the
+          # old release as it was. The manifest goes last, so it never points at files not uploaded yet.
+          for file in dist/*; do
+            case "${file##*/}" in update-manifest.json|SHA256SUMS.txt) continue ;; esac
+            gh release upload "$TAG" "$file" --clobber
+          done
+          gh release upload "$TAG" dist/update-manifest.json dist/SHA256SUMS.txt --clobber
+          # Remove files of the old build that the new one does not have (for example an older patch).
+          gh release view "$TAG" --json assets --jq '.assets[].name' | while IFS= read -r name; do
+            [ -f "dist/$name" ] || gh release delete-asset "$TAG" "$name" --yes
+          done
+          # Force-update (never delete) the tag: deleting a tag turns its Release into a draft.
+          git push --force origin "$GITHUB_SHA:refs/tags/$TAG"
+          gh release edit "$TAG" --title "$TAG" --notes-file dist/.release-notes.md
+      - name: Release summary
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          echo "## TDrive $TAG" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "$TAG" --json assets --jq '.assets[] | "- " + .name + " (" + (.size|tostring) + " bytes)"' >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove private configuration
+        if: always()
+        run: rm -f local.properties "$RUNNER_TEMP/tdrive-release.jks"

@@ -19,13 +19,44 @@ android {
         buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${(local.getProperty("GOOGLE_CLIENT_ID") ?: "").trim()}\"")
         buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"${(local.getProperty("GOOGLE_CLIENT_SECRET") ?: "").trim()}\"")
         buildConfigField("String", "DROPBOX_APP_KEY", "\"${(local.getProperty("DROPBOX_APP_KEY") ?: "").trim()}\"")
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
+
+    // Release signing: used only when local.properties (written by the CI workflow) points to a real keystore.
+    val releaseStoreFile = local.getProperty("RELEASE_STORE_FILE")?.takeIf { it.isNotBlank() }?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = local.getProperty("RELEASE_STORE_PASSWORD")
+                keyAlias = local.getProperty("RELEASE_KEY_ALIAS")
+                keyPassword = local.getProperty("RELEASE_KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = if (releaseStoreFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+    }
+    // One APK per ABI plus a universal APK (used for delta patches by tools/delta_release.py).
+    splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = true } }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17"; freeCompilerArgs += "-Xuse-fir-lt=false" }  // workaround: K2 light-tree AIOOBE (PsiBuilderImpl) in 2.0.x
     packaging { resources { excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.kotlin_module", "META-INF/versions/**", "META-INF/MANIFEST.MF") } }
 }
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val abi = output.filters.find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier ?: "universal"
+            val versionName = output.versionName.get()
+            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.outputFileName?.set("TDrive-$versionName-$abi-${variant.name}.apk")
+        }
+    }
+}
+
 dependencies {
     implementation("com.github.tdlibx:td:1.8.56")
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
